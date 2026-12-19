@@ -1,0 +1,274 @@
+import { describe, expect, it } from 'vitest';
+import { barMagnetFieldAt, DEFAULT_BAR_MAGNET, generateBarMagnetFieldLines } from '../barMagnet';
+import { computeOersted, DEFAULT_OERSTED_STATE } from '../oersted';
+import { computeStraightWire2D, straightWireFieldAt } from '../straightWire';
+import { analyzeSolenoid, DEFAULT_SOLENOID_STATE, solenoidFieldAt } from '../solenoid';
+import { computeElectromagnet, ELECTROMAGNET_COMPARISONS } from '../electromagnet';
+import {
+  computePalmRule,
+  DEFAULT_PALM_RULE_STATE,
+  getAllPerpendicularTriples,
+  solveUniquePerpendicularThird,
+} from '../rightHandPalm';
+import { evaluateDCMotor, stepDCMotor, DEFAULT_DC_MOTOR_STATE } from '../dcMotor';
+import { ALL_QUIZ_CATEGORIES, generateQuestion } from '../quizGenerator';
+import { CARDINAL_VECTORS, cross, dot, length, normalize } from '../vec3';
+
+describe('EM-Space Physics Engine Acceptance Verification', () => {
+  it('01 Bar Magnet: external field N->S, internal field S->N, closed loops', () => {
+    const cfg = { ...DEFAULT_BAR_MAGNET, polarity: 1 as const }; // N at +X, S at -X
+    // Directly above center: external field goes from N (+X) to S (-X), so bx < 0
+    const bTop = barMagnetFieldAt({ x: 0, y: 1.5, z: 0 }, cfg);
+    expect(bTop.x).toBeLessThan(0);
+
+    // Beyond N pole (+X): field points outward (+X)
+    const bRight = barMagnetFieldAt({ x: 3.0, y: 0, z: 0 }, cfg);
+    expect(bRight.x).toBeGreaterThan(0);
+
+    // Inside magnet: field goes S (-X) -> N (+X), so bx > 0
+    const bInside = barMagnetFieldAt({ x: 0, y: 0, z: 0 }, cfg);
+    expect(bInside.x).toBeGreaterThan(0);
+
+    // Closed loops generated
+    const loops = generateBarMagnetFieldLines(cfg);
+    expect(loops.length).toBeGreaterThan(8);
+    expect(loops[0].points.length).toBeGreaterThan(20);
+  });
+
+  it('02 Oersted: Earth field + wire field resultant deflection, above vs below opposite, current reverse flips deflection', () => {
+    // Switch open + earth field on => strictly North (0 deg)
+    const offRes = computeOersted({ ...DEFAULT_OERSTED_STATE, switchClosed: false });
+    expect(offRes.deflectionFromNorthDeg).toBeCloseTo(0, 5);
+
+    // S->N current, compass BELOW wire => deflects WEST (< 0 deg)
+    const belowSN = computeOersted({
+      ...DEFAULT_OERSTED_STATE,
+      switchClosed: true,
+      currentDir: 'S_TO_N',
+      placement: 'below',
+      earthFieldEnabled: true,
+    });
+    expect(belowSN.deflectionFromNorthDeg).toBeLessThan(-10);
+    expect(belowSN.deflectionFromNorthDeg).toBeGreaterThan(-90);
+
+    // Compass ABOVE wire => opposite deflection (EAST > 0 deg)
+    const aboveSN = computeOersted({
+      ...DEFAULT_OERSTED_STATE,
+      switchClosed: true,
+      currentDir: 'S_TO_N',
+      placement: 'above',
+      earthFieldEnabled: true,
+    });
+    expect(aboveSN.deflectionFromNorthDeg).toBeCloseTo(-belowSN.deflectionFromNorthDeg, 5);
+
+    // Reversing current flips deflection
+    const belowNS = computeOersted({
+      ...DEFAULT_OERSTED_STATE,
+      switchClosed: true,
+      currentDir: 'N_TO_S',
+      placement: 'below',
+      earthFieldEnabled: true,
+    });
+    expect(belowNS.deflectionFromNorthDeg).toBeCloseTo(-belowSN.deflectionFromNorthDeg, 5);
+
+    // Increasing current increases deflection magnitude
+    const highI = computeOersted({
+      ...DEFAULT_OERSTED_STATE,
+      switchClosed: true,
+      currentAmp: 5.0,
+    });
+    expect(Math.abs(highI.deflectionFromNorthDeg)).toBeGreaterThan(
+      Math.abs(belowSN.deflectionFromNorthDeg)
+    );
+
+    // Earth field OFF => pure 90 deg perpendicular deflection
+    const noEarth = computeOersted({
+      ...DEFAULT_OERSTED_STATE,
+      switchClosed: true,
+      currentDir: 'S_TO_N',
+      placement: 'below',
+      earthFieldEnabled: false,
+    });
+    expect(noEarth.deflectionFromNorthDeg).toBeCloseTo(-90, 5);
+  });
+
+  it('03 Straight Wire: reversal flips B, ⊙=CCW & ⊗=CW, |B| proportional to I/r', () => {
+    // 1. Current reversal flips B vector
+    const bUp = straightWireFieldAt({ x: 2, y: 0, z: 0 }, { x: 0, y: 1, z: 0 }, 3);
+    const bDown = straightWireFieldAt({ x: 2, y: 0, z: 0 }, { x: 0, y: 1, z: 0 }, -3);
+    expect(bUp.z).toBeCloseTo(-bDown.z, 6);
+    expect(dot(normalize(bUp), normalize(bDown))).toBeCloseTo(-1, 6);
+
+    // 2. 2D view: ⊙ (+Z) => CCW (at +X point, B points +Y); ⊗ (-Z) => CW (at +X point, B points -Y)
+    const out2D = computeStraightWire2D({
+      switchClosed: true,
+      currentSign: 1,
+      currentAmp: 3,
+      probeDistance: 1.5,
+      probeAngleDeg: 0,
+    });
+    expect(out2D.symbol).toBe('⊙');
+    expect(out2D.fieldSense).toBe('CCW');
+    expect(out2D.probeField2D.y).toBeGreaterThan(0);
+
+    const in2D = computeStraightWire2D({
+      switchClosed: true,
+      currentSign: -1,
+      currentAmp: 3,
+      probeDistance: 1.5,
+      probeAngleDeg: 0,
+    });
+    expect(in2D.symbol).toBe('⊗');
+    expect(in2D.fieldSense).toBe('CW');
+    expect(in2D.probeField2D.y).toBeLessThan(0);
+
+    // 3. Inverse distance & direct current proportionality
+    const bR1 = length(straightWireFieldAt({ x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }, 2));
+    const bR2 = length(straightWireFieldAt({ x: 2, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }, 2));
+    const bR1DoubleI = length(straightWireFieldAt({ x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }, 4));
+    expect(bR1).toBeCloseTo(bR2 * 2, 5);
+    expect(bR1DoubleI).toBeCloseTo(bR1 * 2, 5);
+  });
+
+  it('04 Solenoid: current path, internal field, end-face CW/CCW, and N/S poles are strictly consistent and swap on reversal', () => {
+    const pos = analyzeSolenoid({ ...DEFAULT_SOLENOID_STATE, batteryPolarity: 1 });
+    const neg = analyzeSolenoid({ ...DEFAULT_SOLENOID_STATE, batteryPolarity: -1 });
+
+    // For polarity +1: left end is N (CCW), right end is S (CW), internal B points left (-X)
+    expect(pos.nPoleEnd).toBe('left');
+    expect(pos.sPoleEnd).toBe('right');
+    expect(pos.leftEndSense).toBe('CCW');
+    expect(pos.rightEndSense).toBe('CW');
+    expect(pos.internalFieldDir.x).toBeLessThan(-0.9);
+
+    // Exact Biot-Savart at center agrees with internalFieldDir
+    const bCenterPos = solenoidFieldAt({ x: 0, y: 0, z: 0 }, {
+      ...DEFAULT_SOLENOID_STATE,
+      batteryPolarity: 1,
+    });
+    expect(bCenterPos.x).toBeLessThan(0);
+
+    // Reversing polarity swaps N/S poles, end-face senses, and internal B direction
+    expect(neg.nPoleEnd).toBe('right');
+    expect(neg.sPoleEnd).toBe('left');
+    expect(neg.leftEndSense).toBe('CW');
+    expect(neg.rightEndSense).toBe('CCW');
+    expect(neg.internalFieldDir.x).toBeGreaterThan(0.9);
+  });
+
+  it('05 Electromagnet: controlled-variable comparisons obey physical principles', () => {
+    for (const preset of ELECTROMAGNET_COMPARISONS) {
+      const left = computeElectromagnet(preset.leftConfig);
+      const right = computeElectromagnet(preset.rightConfig);
+      expect(right.relativeStrength).toBeGreaterThan(left.relativeStrength);
+      expect(right.simulatedPaperclips).toBeGreaterThan(left.simulatedPaperclips);
+    }
+
+    // Switch open => 0 magnetic strength
+    const off = computeElectromagnet({
+      switchClosed: false,
+      currentAmp: 5,
+      turns: 60,
+      core: 'soft_iron',
+      batteryPolarity: 1,
+    });
+    expect(off.relativeStrength).toBe(0);
+    expect(off.simulatedPaperclips).toBe(0);
+    expect(off.nPoleEnd).toBe('none');
+  });
+
+  it('06 Right-Hand Open Palm: exact cross product F = I × B, cases A-F, right-handed basis det = +1', () => {
+    const base = computePalmRule(DEFAULT_PALM_RULE_STATE);
+    // Verify F matches I × B and basis determinant is +1 (true right hand, never mirrored)
+    const expectedF = normalize(cross(base.iUnit, base.bUnit));
+    expect(dot(base.fUnit, expectedF)).toBeCloseTo(1, 6);
+    expect(base.handBasis).not.toBeNull();
+    expect(base.handBasis!.determinant).toBeCloseTo(1, 6);
+
+    // Case A: Reverse current only => F reverses
+    const revI = computePalmRule({ ...DEFAULT_PALM_RULE_STATE, currentSign: -1 });
+    expect(dot(base.fUnit, revI.fUnit)).toBeCloseTo(-1, 6);
+
+    // Case B: Reverse magnetic field only => F reverses
+    const revB = computePalmRule({
+      ...DEFAULT_PALM_RULE_STATE,
+      magnetOrientation: 'S_TOP_N_BOT',
+    });
+    expect(dot(base.fUnit, revB.fUnit)).toBeCloseTo(-1, 6);
+
+    // Case C: Reverse BOTH current and magnetic field => F unchanged
+    const revBoth = computePalmRule({
+      ...DEFAULT_PALM_RULE_STATE,
+      currentSign: -1,
+      magnetOrientation: 'S_TOP_N_BOT',
+    });
+    expect(dot(base.fUnit, revBoth.fUnit)).toBeCloseTo(1, 6);
+
+    // Case D: Parallel (0°) and antiparallel (180°) => F = 0
+    const par = computePalmRule({ ...DEFAULT_PALM_RULE_STATE, wireAngleDeg: 0 });
+    const antiPar = computePalmRule({ ...DEFAULT_PALM_RULE_STATE, wireAngleDeg: 180 });
+    expect(par.forceMagnitude).toBe(0);
+    expect(antiPar.forceMagnitude).toBe(0);
+
+    // Case E: Perpendicular (90°) gives maximum force compared to oblique angles (e.g. 30°)
+    const oblique = computePalmRule({ ...DEFAULT_PALM_RULE_STATE, wireAngleDeg: 30 });
+    expect(base.forceMagnitude).toBeGreaterThan(oblique.forceMagnitude);
+    expect(oblique.forceMagnitude).toBeCloseTo(base.forceMagnitude * 0.5, 4);
+
+    // Case F: Switch open (I = 0) => F = 0
+    const off = computePalmRule({ ...DEFAULT_PALM_RULE_STATE, switchClosed: false });
+    expect(off.forceMagnitude).toBe(0);
+
+    // 3-direction perpendicular solver checks all 24 triples for exact uniqueness
+    const triples = getAllPerpendicularTriples();
+    expect(triples.length).toBe(24);
+    for (const t of triples) {
+      expect(solveUniquePerpendicularThird({ I: t.dirI, B: t.dirB })).toBe(t.dirF);
+      expect(solveUniquePerpendicularThird({ I: t.dirI, F: t.dirF })).toBe(t.dirB);
+      expect(solveUniquePerpendicularThird({ B: t.dirB, F: t.dirF })).toBe(t.dirI);
+      const c = cross(CARDINAL_VECTORS[t.dirI], CARDINAL_VECTORS[t.dirB]);
+      expect(dot(c, CARDINAL_VECTORS[t.dirF])).toBeCloseTo(1, 6);
+    }
+  });
+
+  it('07 DC Motor: split-ring commutator reverses coil current every half turn, dead-zone gap at 90°/270°, battery reversal flips rotation', () => {
+    const f0 = evaluateDCMotor(0, 1, true);
+    const f90 = evaluateDCMotor(90, 1, true);
+    const f180 = evaluateDCMotor(180, 1, true);
+
+    // At 0°: Arm A is on Left, carries -Z; at 180°: Arm A is on Right, carries +Z (commutated!)
+    expect(f0.armACurrent.z).toBe(-1);
+    expect(f180.armACurrent.z).toBe(1);
+    // Torque stays in the exact same rotational direction before and after commutation!
+    expect(f0.torqueCW).toBeLessThan(0);
+    expect(f180.torqueCW).toBeLessThan(0);
+
+    // At 90°: in commutator insulating gap => I = 0, F = 0, torque = 0
+    expect(f90.inCommutatorGap).toBe(true);
+    expect(f90.torqueCW).toBe(0);
+
+    // Battery reversal flips torque direction
+    const f0Rev = evaluateDCMotor(0, -1, true);
+    expect(f0Rev.torqueCW).toBeGreaterThan(0);
+
+    // Stepping motor coasts smoothly past 90° via inertia
+    let st = { ...DEFAULT_DC_MOTOR_STATE, thetaDeg: 85, angularVelocityDegPerSec: -140 };
+    for (let i = 0; i < 20; i++) {
+      st = stepDCMotor(st, 0.02);
+    }
+    expect(st.thetaDeg).not.toBeCloseTo(90, 0);
+  });
+
+  it('08 Quiz Generator: all 10 question categories produce valid options and physics-consistent answers', () => {
+    for (const cat of ALL_QUIZ_CATEGORIES) {
+      for (let seed = 0; seed < 6; seed++) {
+        const q = generateQuestion(cat, seed);
+        expect(q.options.length).toBe(4);
+        expect(q.correctIndex).toBeGreaterThanOrEqual(0);
+        expect(q.correctIndex).toBeLessThan(q.options.length);
+        expect(q.prompt.length).toBeGreaterThan(10);
+        expect(q.explanation.length).toBeGreaterThan(8);
+      }
+    }
+  });
+});

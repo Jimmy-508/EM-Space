@@ -1,0 +1,19 @@
+{
+  "name": "EM-Space｜電磁空間",
+  "short_name": "EM-Space",
+  "description": "電流、磁場與電磁力互動實驗室（臺灣國中九年級自然科）",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
