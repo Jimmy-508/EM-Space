@@ -20,16 +20,21 @@ import {
   makeTextSprite,
   toThreeVec,
 } from '../three/primitives';
-import { createRightHandGrip3D, orientRightHandGrip } from '../three/rightHand';
+import {
+  createRightHandGripGLB,
+  isRightHandLoaded,
+  orientRightHandGrip,
+  preloadRightHandGLB,
+} from '../three/rightHand';
 import { clearGroup } from '../three/webgl';
 import { UnitCommonProps } from '../types/app';
 
 const CAM_PRESETS: Record<string, CameraPreset> = {
-  iso: { position: [4.2, 3.2, 7.8], target: [0, -0.35, 0] },
-  side: { position: [0, -0.1, 8.2], target: [0, -0.35, 0] },
-  leftEnd: { position: [-7.4, 0.1, 0.01], target: [0, 0, 0] },
-  rightEnd: { position: [7.4, 0.1, 0.01], target: [0, 0, 0] },
-  hand: { position: [1.8, 1.9, 6.2], target: [0, 0.05, 0] },
+  iso: { position: [4.6, 3.4, 9.0], target: [0, 0.25, 0] },
+  side: { position: [0, 0.25, 9.2], target: [0, 0.25, 0] },
+  leftEnd: { position: [-7.6, 0.2, 0.01], target: [0, 0.2, 0] },
+  rightEnd: { position: [7.6, 0.2, 0.01], target: [0, 0.2, 0] },
+  hand: { position: [1.8, 2.3, 8.2], target: [0, 0.75, 0] },
 };
 
 export const Unit04Solenoid: React.FC<UnitCommonProps> = ({
@@ -45,10 +50,23 @@ export const Unit04Solenoid: React.FC<UnitCommonProps> = ({
   const [showFieldLines, setShowFieldLines] = useState(true);
   const [showPoles, setShowPoles] = useState(true);
   const [showRightHand, setShowRightHand] = useState(false);
+  const [handReady, setHandReady] = useState(() => isRightHandLoaded('coil'));
   const [traceCurrent, setTraceCurrent] = useState(false);
-  const [compassAngleDeg, setCompassAngleDeg] = useState(90);
+  const [compassAngleDeg, setCompassAngleDeg] = useState(35);
   const [camKey, setCamKey] = useState<string>('iso');
   const [camTrigger, setCamTrigger] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    preloadRightHandGLB('coil')
+      .then(() => {
+        if (active) setHandReady(true);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (resetSignal === 0) return;
@@ -58,7 +76,7 @@ export const Unit04Solenoid: React.FC<UnitCommonProps> = ({
     setShowPoles(true);
     setShowRightHand(false);
     setTraceCurrent(false);
-    setCompassAngleDeg(90);
+    setCompassAngleDeg(35);
     setCamKey('iso');
     setCamTrigger((t) => t + 1);
   }, [resetSignal]);
@@ -203,13 +221,15 @@ export const Unit04Solenoid: React.FC<UnitCommonProps> = ({
       group.add(nTag, sTag);
     }
 
-    // 6. TRUE Sculpted 3D Right-Hand Grip wrapping cleanly OUTSIDE the coil:
-    // Four fingers curl across FRONT (+Z) matching coil current; Thumb points strictly to N pole!
-    if (showRightHand && state.switchClosed && !hideField && !hidePoles) {
-      const hand = createRightHandGrip3D('solenoid', coilGeo.radius + 0.14);
-      orientRightHandGrip(hand, analysis.internalFieldDir, { x: 0, y: 0, z: 1 });
-      hand.position.set(0, 0, 0);
-      group.add(hand);
+    // 6. GLB 3D Right-Hand Coil Grip (right-grip-coil.glb) aligned parallel to solenoid central axis
+    // Placed cleanly above the coil with matching reference helix inside its grip hollow (zero coil clipping!)
+    if (showRightHand && state.switchClosed && !hideField && !hidePoles && handReady) {
+      const hand = createRightHandGripGLB('coil', { uniformScale: 12.0, theme });
+      if (hand) {
+        orientRightHandGrip(hand, analysis.internalFieldDir, { x: 0, y: 0, z: 1 });
+        hand.position.set(0, coilGeo.radius + 1.18, 0.15);
+        group.add(hand);
+      }
     }
 
     // 7. Draggable / Adjustable 3D Compass around the coil
@@ -232,7 +252,7 @@ export const Unit04Solenoid: React.FC<UnitCommonProps> = ({
       rebuildScene(groupRef.current);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, viewDim, showFieldLines, showPoles, showRightHand, traceCurrent, compassPos, hideField, hidePoles, theme]);
+  }, [state, viewDim, showFieldLines, showPoles, showRightHand, handReady, traceCurrent, compassPos, hideField, hidePoles, theme]);
 
   // Synchronized 2D Exam View (Side View + Left/Right End-Face Insets)
   const render2DSVG = () => {

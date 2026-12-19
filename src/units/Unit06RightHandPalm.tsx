@@ -13,20 +13,25 @@ import { PHYSICS_COLORS } from '../physics/constants';
 import { CameraPreset, ThreeViewport } from '../components/ThreeViewport';
 import { PredictionOverlay } from '../components/PredictionOverlay';
 import { createVectorArrow3D, makeTextSprite, toThreeVec } from '../three/primitives';
-import { createRightHandOpenPalm3D, orientRightHandOpenPalm } from '../three/rightHand';
+import {
+  createRightHandOpenPalmGLB,
+  isRightHandLoaded,
+  orientRightHandOpenPalm,
+  preloadRightHandGLB,
+} from '../three/rightHand';
 import { clearGroup } from '../three/webgl';
 import { UnitCommonProps } from '../types/app';
 
 const CAM_PRESETS: Record<string, CameraPreset> = {
-  iso: { position: [5.6, 3.4, 8.2], target: [0.85, 0.05, 0] },
-  front: { position: [0.85, 0.25, 9.0], target: [0.85, 0.05, 0] },
-  top: { position: [0.85, 9.0, 0.01], target: [0.85, 0.05, 0] },
-  hand: { position: [5.0, 1.8, 4.8], target: [2.7, 0.1, 0.35] },
+  iso: { position: [5.8, 3.4, 8.6], target: [0.95, 0.05, 0] },
+  front: { position: [0.95, 0.25, 9.4], target: [0.95, 0.05, 0] },
+  top: { position: [0.95, 9.4, 0.01], target: [0.95, 0.05, 0] },
+  hand: { position: [5.4, 1.9, 5.2], target: [2.85, 0.1, 0.35] },
 };
 
 const HAND_FOCUS_CAM: CameraPreset = {
-  position: [2.8, 1.7, 4.4],
-  target: [0.15, 0.15, 0.1],
+  position: [4.2, 1.3, 7.2],
+  target: [0.35, -0.65, 0.45],
 };
 
 export const Unit06RightHandPalm: React.FC<UnitCommonProps> = ({
@@ -42,8 +47,21 @@ export const Unit06RightHandPalm: React.FC<UnitCommonProps> = ({
   const [state, setState] = useState<PalmRuleState>(DEFAULT_PALM_RULE_STATE);
   const [showArrows, setShowArrows] = useState(true);
   const [showRightHand, setShowRightHand] = useState(true);
+  const [handReady, setHandReady] = useState(() => isRightHandLoaded('palm'));
   const [camKey, setCamKey] = useState<string>('iso');
   const [camTrigger, setCamTrigger] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    preloadRightHandGLB('palm')
+      .then(() => {
+        if (active) setHandReady(true);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // 3-direction perpendicular drill state
   const [drillTarget, setDrillTarget] = useState<PalmTarget>('F');
@@ -112,18 +130,27 @@ export const Unit06RightHandPalm: React.FC<UnitCommonProps> = ({
     clearGroup(group);
     wireMovableRef.current = null;
 
-    // Optional "手勢特寫" mode: displays ONLY the sculpted 3D Right-Hand Open Palm + I/B/F arrows cleanly at center
+    // Optional "手勢特寫" mode: displays ONLY the GLB 3D Right-Hand Open Palm + I/B/F arrows cleanly at center
     if (viewDim === 'handFocus') {
       if (state.switchClosed && !hideForce && !hideField && result.isPerpendicularForHand && result.handBasis) {
-        const palmHand = createRightHandOpenPalm3D({ showArrows: showArrows, showLabels: true });
-        orientRightHandOpenPalm(
-          palmHand,
-          result.handBasis.thumb,
-          result.handBasis.fingers,
-          result.handBasis.palm
-        );
-        palmHand.scale.setScalar(1.18);
-        group.add(palmHand);
+        if (handReady) {
+          const palmHand = createRightHandOpenPalmGLB({
+            uniformScale: 10.6,
+            theme,
+            showArrows,
+            showLabels: true,
+          });
+          if (palmHand) {
+            orientRightHandOpenPalm(
+              palmHand,
+              result.handBasis.thumb,
+              result.handBasis.fingers,
+              result.handBasis.palm
+            );
+            palmHand.position.set(0, 0.35, 0);
+            group.add(palmHand);
+          }
+        }
       } else {
         // Non-perpendicular or power-off: show pure physical arrows without unnatural hand pose
         if (!hideField) {
@@ -320,26 +347,33 @@ export const Unit06RightHandPalm: React.FC<UnitCommonProps> = ({
     group.add(wireGrp);
     wireMovableRef.current = wireGrp;
 
-    // 4. TRUE Sculpted 3D Right-Hand Open Palm (only displayed in perpendicular regime to avoid unnatural pose!)
+    // 4. GLB 3D Right-Hand Open Palm (right-open-palm.glb) — shown only in perpendicular regime
     if (
       showRightHand &&
+      handReady &&
       state.switchClosed &&
       !hideForce &&
       !hideField &&
       result.isPerpendicularForHand &&
       result.handBasis
     ) {
-      const palmHand = createRightHandOpenPalm3D({ showArrows: showArrows, showLabels: true });
-      orientRightHandOpenPalm(
-        palmHand,
-        result.handBasis.thumb,
-        result.handBasis.fingers,
-        result.handBasis.palm
-      );
-      // Clean breathing clearance beside the U-magnet so apparatus arrows & hand never overlap
-      palmHand.scale.setScalar(0.88);
-      palmHand.position.set(2.85, 0.05, 0.35);
-      group.add(palmHand);
+      const palmHand = createRightHandOpenPalmGLB({
+        uniformScale: 9.8,
+        theme,
+        showArrows,
+        showLabels: true,
+      });
+      if (palmHand) {
+        orientRightHandOpenPalm(
+          palmHand,
+          result.handBasis.thumb,
+          result.handBasis.fingers,
+          result.handBasis.palm
+        );
+        // Clean breathing clearance beside the U-magnet so apparatus arrows & hand never overlap
+        palmHand.position.set(2.85, 0.0, 0.35);
+        group.add(palmHand);
+      }
     }
   };
 
@@ -348,7 +382,7 @@ export const Unit06RightHandPalm: React.FC<UnitCommonProps> = ({
       rebuildScene(groupRef.current);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, showArrows, showRightHand, hideField, hideForce, theme, subMode, viewDim]);
+  }, [state, showArrows, showRightHand, handReady, hideField, hideForce, theme, subMode, viewDim]);
 
   // Helper to draw a directional cardinal symbol in 2D SVG with guaranteed non-overlapping labels
   const renderCardinalVectorSVG = (

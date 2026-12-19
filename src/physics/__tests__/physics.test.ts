@@ -310,7 +310,11 @@ describe('EM-Space Physics Engine Acceptance Verification', () => {
       expect(thumbWorld.y).toBeCloseTo(c.thumb.y, 5);
       expect(thumbWorld.z).toBeCloseTo(c.thumb.z, 5);
 
-      const frontCurlWorld = new THREE.Vector3(1, 0, 0).applyQuaternion(grp.quaternion);
+      // GLB grip front face is local -X (aimed at +Z camera); CCW curl tangent at front face is local +Z!
+      const frontFaceWorld = new THREE.Vector3(-1, 0, 0).applyQuaternion(grp.quaternion);
+      expect(frontFaceWorld.z).toBeCloseTo(1, 5);
+
+      const frontCurlWorld = new THREE.Vector3(0, 0, 1).applyQuaternion(grp.quaternion);
       expect(frontCurlWorld.dot(c.expectedFrontCurl)).toBeCloseTo(1, 5);
     }
 

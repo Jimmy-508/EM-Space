@@ -14,16 +14,21 @@ import {
   createVectorArrow3D,
   toThreeVec,
 } from '../three/primitives';
-import { createRightHandGrip3D, orientRightHandGrip } from '../three/rightHand';
+import {
+  createRightHandGripGLB,
+  isRightHandLoaded,
+  orientRightHandGrip,
+  preloadRightHandGLB,
+} from '../three/rightHand';
 import { clearGroup } from '../three/webgl';
 import { UnitCommonProps } from '../types/app';
 
 const CAM_PRESETS: Record<string, CameraPreset> = {
-  iso: { position: [5.8, 4.2, 6.8], target: [0, -0.2, 0] },
+  iso: { position: [5.8, 4.2, 7.0], target: [0, -0.35, 0] },
   top: { position: [0, 8.6, 0.01], target: [0, 0, 0] },
   bottom: { position: [0, -8.6, 0.01], target: [0, 0, 0] },
-  front: { position: [0, 0.2, 8.6], target: [0, -0.2, 0] },
-  hand: { position: [1.6, -0.5, 4.2], target: [0, -1.2, 0] },
+  front: { position: [0, 0.1, 8.8], target: [0, -0.35, 0] },
+  hand: { position: [1.8, -1.0, 6.0], target: [0, -1.3, 0] },
 };
 
 export const Unit03StraightWire: React.FC<UnitCommonProps> = ({
@@ -39,8 +44,21 @@ export const Unit03StraightWire: React.FC<UnitCommonProps> = ({
   const [obsMode, setObsMode] = useState<'compass' | 'filings'>('compass');
   const [showFieldLines, setShowFieldLines] = useState(true);
   const [showRightHand, setShowRightHand] = useState(true);
+  const [handReady, setHandReady] = useState(() => isRightHandLoaded('wire'));
   const [camKey, setCamKey] = useState<string>('iso');
   const [camTrigger, setCamTrigger] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    preloadRightHandGLB('wire')
+      .then(() => {
+        if (active) setHandReady(true);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (resetSignal === 0) return;
@@ -107,7 +125,7 @@ export const Unit03StraightWire: React.FC<UnitCommonProps> = ({
         )
       );
 
-      const pulseGeo = new THREE.SphereGeometry(0.11, 12, 12);
+      const pulseGeo = new THREE.SphereGeometry(0.088, 12, 12);
       const pulseMat = new THREE.MeshStandardMaterial({
         color: 0xfef08a,
         emissive: PHYSICS_COLORS.currentHex,
@@ -244,13 +262,14 @@ export const Unit03StraightWire: React.FC<UnitCommonProps> = ({
       group.add(rLine);
     }
 
-    // TRUE Sculpted 3D Right-Hand Grip synced to current direction (thumb = I, curled fingers = B)
-    // Wire radius is 0.085; gripRadius 0.24 leaves clean non-penetrating clearance around wire
-    if (showRightHand && state.switchClosed && !hideField) {
-      const hand = createRightHandGrip3D('wire', 0.24);
-      orientRightHandGrip(hand, { x: 0, y: state.currentSign, z: 0 }, { x: 0, y: 0, z: 1 });
-      hand.position.set(0, -1.3, 0);
-      group.add(hand);
+    // GLB 3D Right-Hand Grip (right-grip-wire.glb) aligned to wire axis (0.103 hollow clearance > 0.085 wire radius)
+    if (showRightHand && state.switchClosed && !hideField && handReady) {
+      const hand = createRightHandGripGLB('wire', { uniformScale: 11.2, theme });
+      if (hand) {
+        orientRightHandGrip(hand, { x: 0, y: state.currentSign, z: 0 }, { x: 0, y: 0, z: 1 });
+        hand.position.set(0, -1.65, 0);
+        group.add(hand);
+      }
     }
   };
 
@@ -259,7 +278,7 @@ export const Unit03StraightWire: React.FC<UnitCommonProps> = ({
       rebuildScene(groupRef.current);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, viewDim, obsMode, showFieldLines, showRightHand, hideField, theme]);
+  }, [state, viewDim, obsMode, showFieldLines, showRightHand, handReady, hideField, theme]);
 
   // Interactive 2D Exam View SVG (⊙ CCW / ⊗ CW)
   const svgRef = useRef<SVGSVGElement | null>(null);
