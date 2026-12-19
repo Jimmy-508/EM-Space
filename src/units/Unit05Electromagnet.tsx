@@ -22,6 +22,7 @@ export const Unit05Electromagnet: React.FC<UnitCommonProps> = ({
   resetSignal,
   prediction,
   onRevealPrediction,
+  onRequestReset,
 }) => {
   const [mode, setMode] = useState<'single' | 'compare'>('single');
   const [cfg, setCfg] = useState<ElectromagnetConfig>(DEFAULT_ELECTROMAGNET_CONFIG);
@@ -315,7 +316,8 @@ export const Unit05Electromagnet: React.FC<UnitCommonProps> = ({
             <ThreeViewport
               theme={theme}
               paused={paused}
-              cameraPreset={{ position: [0.2, 2.2, 6.8], target: [0, 0.1, 0] }}
+              cameraPreset={{ position: [0.3, 2.6, 8.2], target: [0, 0.2, 0] }}
+              onDoubleReset={onRequestReset}
               fallback2D={
                 <div style={{ padding: 16, width: '100%' }}>
                   {renderMiniElectromagnetSVG(cfg, '電磁鐵 2D 互動模式')}

@@ -17,5 +17,6 @@ export interface UnitCommonProps {
   resetSignal: number;
   prediction: PredictionState;
   onRevealPrediction: () => void;
+  onRequestReset?: () => void;
   onNavigateUnit?: (unitId: UnitId) => void;
 }

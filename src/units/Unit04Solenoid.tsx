@@ -25,10 +25,10 @@ import { clearGroup } from '../three/webgl';
 import { UnitCommonProps } from '../types/app';
 
 const CAM_PRESETS: Record<string, CameraPreset> = {
-  iso: { position: [3.6, 2.7, 6.6], target: [0, -0.3, 0] },
-  side: { position: [0, 0.0, 7.2], target: [0, -0.3, 0] },
-  leftEnd: { position: [-6.6, 0.1, 0.01], target: [0, 0, 0] },
-  rightEnd: { position: [6.6, 0.1, 0.01], target: [0, 0, 0] },
+  iso: { position: [4.2, 3.2, 7.8], target: [0, -0.35, 0] },
+  side: { position: [0, -0.1, 8.2], target: [0, -0.35, 0] },
+  leftEnd: { position: [-7.4, 0.1, 0.01], target: [0, 0, 0] },
+  rightEnd: { position: [7.4, 0.1, 0.01], target: [0, 0, 0] },
 };
 
 export const Unit04Solenoid: React.FC<UnitCommonProps> = ({
@@ -37,12 +37,13 @@ export const Unit04Solenoid: React.FC<UnitCommonProps> = ({
   resetSignal,
   prediction,
   onRevealPrediction,
+  onRequestReset,
 }) => {
   const [state, setState] = useState<SolenoidState>(DEFAULT_SOLENOID_STATE);
   const [viewDim, setViewDim] = useState<'3d' | '2d'>('3d');
   const [showFieldLines, setShowFieldLines] = useState(true);
   const [showPoles, setShowPoles] = useState(true);
-  const [showRightHand, setShowRightHand] = useState(true);
+  const [showRightHand, setShowRightHand] = useState(false);
   const [traceCurrent, setTraceCurrent] = useState(false);
   const [compassAngleDeg, setCompassAngleDeg] = useState(90);
   const [camKey, setCamKey] = useState<string>('iso');
@@ -54,7 +55,7 @@ export const Unit04Solenoid: React.FC<UnitCommonProps> = ({
     setViewDim('3d');
     setShowFieldLines(true);
     setShowPoles(true);
-    setShowRightHand(true);
+    setShowRightHand(false);
     setTraceCurrent(false);
     setCompassAngleDeg(90);
     setCamKey('iso');
@@ -446,6 +447,7 @@ export const Unit04Solenoid: React.FC<UnitCommonProps> = ({
             paused={paused}
             cameraPreset={CAM_PRESETS[camKey]}
             cameraTrigger={camTrigger}
+            onDoubleReset={onRequestReset}
             fallback2D={render2DSVG()}
             onInit={({ scene }) => {
               const grp = new THREE.Group();

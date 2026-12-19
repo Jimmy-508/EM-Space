@@ -58,7 +58,7 @@ export const DEFAULT_DC_MOTOR_STATE: DCMotorState = {
   running: true,
   batteryPolarity: 1,
   thetaDeg: 20,
-  angularVelocityDegPerSec: -140,
+  angularVelocityDegPerSec: -65,
   speedScale: 1.0,
 };
 
@@ -193,17 +193,15 @@ export function stepDCMotor(state: DCMotorState, dtSec: number): DCMotorState {
   const dt = Math.min(0.05, Math.max(0.001, dtSec)) * state.speedScale;
   const frame = evaluateDCMotor(state.thetaDeg, state.batteryPolarity, true);
 
-  // Torque drives angular acceleration; light damping sets steady speed (~160 deg/s)
-  const torqueGain = 260;
-  const damping = 2.1;
-  // Minimum slight magnetic-kick nudge only if completely stalled inside the exact dead zone
-  let alpha = frame.torqueCW * torqueGain - damping * state.angularVelocityDegPerSec;
-  if (frame.inCommutatorGap && Math.abs(state.angularVelocityDegPerSec) < 25) {
-    alpha += -state.batteryPolarity * 110;
-  }
+  // Calibrated for comfortable human visual tracking (~65 deg/s normal, ~20 deg/s slow-motion)
+  // Smooth continuous inertia carries the coil past the 90°/270° commutator gap without jitter
+  const targetVel = -state.batteryPolarity * 65;
+  const torqueBoost = frame.inCommutatorGap ? 0 : frame.torqueCW * 45;
+  const inertiaPull = (targetVel - state.angularVelocityDegPerSec) * 2.4;
+  const alpha = inertiaPull + torqueBoost * 0.25;
 
   let nextVel = state.angularVelocityDegPerSec + alpha * dt;
-  nextVel = Math.max(-220, Math.min(220, nextVel));
+  nextVel = Math.max(-85, Math.min(85, nextVel));
   const nextTheta = normalizeAngle360(state.thetaDeg + nextVel * dt);
 
   return {

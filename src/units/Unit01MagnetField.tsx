@@ -24,15 +24,15 @@ type SubMode = 'magnet' | 'pageDir';
 type ViewDim = '3d' | '2d';
 
 const MAGNET_CAM_PRESETS: Record<string, CameraPreset> = {
-  iso: { position: [0.4, 4.4, 6.2], target: [0, 0, 0] },
-  top: { position: [0, 7.6, 0.01], target: [0, 0, 0] },
-  side: { position: [0, 0.2, 7.2], target: [0, 0, 0] },
+  iso: { position: [0.4, 5.2, 7.6], target: [0, 0, 0] },
+  top: { position: [0, 8.6, 0.01], target: [0, 0, 0] },
+  side: { position: [0, 0.2, 8.2], target: [0, 0, 0] },
 };
 
 const ARROW_CAM_PRESETS: Record<string, CameraPreset> = {
-  iso: { position: [3.2, 2.2, 3.6], target: [0, 0, 0] },
-  dot: { position: [0, 0, 5.4], target: [0, 0, 0] },
-  cross: { position: [0, 0, -5.4], target: [0, 0, 0] },
+  iso: { position: [3.8, 2.6, 4.4], target: [0, 0, 0] },
+  dot: { position: [0, 0, 6.2], target: [0, 0, 0] },
+  cross: { position: [0, 0, -6.2], target: [0, 0, 0] },
 };
 
 export const Unit01MagnetField: React.FC<UnitCommonProps> = ({
@@ -41,6 +41,7 @@ export const Unit01MagnetField: React.FC<UnitCommonProps> = ({
   resetSignal,
   prediction,
   onRevealPrediction,
+  onRequestReset,
 }) => {
   const [subMode, setSubMode] = useState<SubMode>('magnet');
   const [viewDim, setViewDim] = useState<ViewDim>('3d');
@@ -548,6 +549,7 @@ export const Unit01MagnetField: React.FC<UnitCommonProps> = ({
               paused={paused}
               cameraPreset={MAGNET_CAM_PRESETS[camKey]}
               cameraTrigger={camTrigger}
+              onDoubleReset={onRequestReset}
               fallback2D={render2DMagnetSVG()}
               onInit={({ scene }) => {
                 const grp = new THREE.Group();
@@ -571,6 +573,7 @@ export const Unit01MagnetField: React.FC<UnitCommonProps> = ({
             paused={paused}
             cameraPreset={ARROW_CAM_PRESETS[arrowCamKey]}
             cameraTrigger={arrowCamTrigger}
+            onDoubleReset={onRequestReset}
             onInit={({ scene }) => {
               const grp = new THREE.Group();
               scene.add(grp);

@@ -63,9 +63,9 @@ export const Unit08Quiz: React.FC<UnitCommonProps> = ({
   return (
     <div className="em-workspace is-full-stage">
       <div className="em-quiz-shell">
-        {/* Top bar: Mode selector + live score */}
+        {/* Top bar: Single-row horizontally scrollable filter strip + live score */}
         <div className="em-quiz-top">
-          <div className="em-btn-row" style={{ flex: '1 1 auto' }}>
+          <div className="em-quiz-filter-strip" role="tablist" aria-label="篩選挑戰單元">
             <button
               type="button"
               className={`em-cam-btn ${filterUnit === 'all' ? 'is-active' : ''}`}

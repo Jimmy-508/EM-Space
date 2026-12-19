@@ -251,12 +251,20 @@ describe('EM-Space Physics Engine Acceptance Verification', () => {
     const f0Rev = evaluateDCMotor(0, -1, true);
     expect(f0Rev.torqueCW).toBeGreaterThan(0);
 
-    // Stepping motor coasts smoothly past 90° via inertia
-    let st = { ...DEFAULT_DC_MOTOR_STATE, thetaDeg: 85, angularVelocityDegPerSec: -140 };
-    for (let i = 0; i < 20; i++) {
-      st = stepDCMotor(st, 0.02);
+    // Stepping motor smoothly rotates through full 360° without jittering or stalling at 90°/270°
+    let st = { ...DEFAULT_DC_MOTOR_STATE, thetaDeg: 100, angularVelocityDegPerSec: -65 };
+    let totalDelta = 0;
+    for (let i = 0; i < 150; i++) {
+      const prev = st.thetaDeg;
+      st = stepDCMotor(st, 0.02); // 3.0 seconds total
+      let diff = st.thetaDeg - prev;
+      if (diff > 180) diff -= 360;
+      if (diff < -180) diff += 360;
+      totalDelta += diff;
     }
-    expect(st.thetaDeg).not.toBeCloseTo(90, 0);
+    // At ~65 deg/s CCW over 3s, motor should travel smoothly ~180°+ in the negative direction
+    expect(totalDelta).toBeLessThan(-150);
+    expect(totalDelta).toBeGreaterThan(-260);
   });
 
   it('08 Quiz Generator: all 10 question categories produce valid options and physics-consistent answers', () => {

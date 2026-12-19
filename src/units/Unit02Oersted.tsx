@@ -18,9 +18,9 @@ import { clearGroup } from '../three/webgl';
 import { UnitCommonProps } from '../types/app';
 
 const CAM_PRESETS: Record<string, CameraPreset> = {
-  iso: { position: [4.8, 4.0, 5.4], target: [0, 0, 0] },
-  top: { position: [0, 7.2, 0.01], target: [0, 0, 0] },
-  south: { position: [0, 1.4, 7.0], target: [0, 0, 0] },
+  iso: { position: [5.8, 4.8, 6.6], target: [-0.3, -0.3, 0] },
+  top: { position: [-0.3, 8.6, 0.01], target: [-0.3, -0.3, 0] },
+  south: { position: [-0.3, 1.6, 8.2], target: [-0.3, -0.3, 0] },
 };
 
 export const Unit02Oersted: React.FC<UnitCommonProps> = ({
@@ -29,6 +29,7 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
   resetSignal,
   prediction,
   onRevealPrediction,
+  onRequestReset,
 }) => {
   const [state, setState] = useState<OerstedState>(DEFAULT_OERSTED_STATE);
   const [showField, setShowField] = useState(true);
@@ -353,6 +354,7 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
           paused={paused}
           cameraPreset={CAM_PRESETS[camKey]}
           cameraTrigger={camTrigger}
+          onDoubleReset={onRequestReset}
           fallback2D={render2DFallback()}
           onInit={({ scene }) => {
             const grp = new THREE.Group();

@@ -41,7 +41,7 @@ export const App: React.FC = () => {
   const [fontSize, setFontSize] = useState<FontSizeMode>(readStoredFont);
   const [paused, setPaused] = useState(false);
   const [resetSignal, setResetSignal] = useState(0);
-  const [toolbarCollapsed, setToolbarCollapsed] = useState(false);
+  const [toolbarCollapsed, setToolbarCollapsed] = useState(true);
   const [headerCollapsedMobile, setHeaderCollapsedMobile] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [prediction, setPrediction] = useState<PredictionState>({
@@ -110,6 +110,7 @@ export const App: React.FC = () => {
     resetSignal,
     prediction,
     onRevealPrediction: () => setPrediction((p) => ({ ...p, revealed: true })),
+    onRequestReset: () => setResetSignal((s) => s + 1),
     onNavigateUnit: handleSelectUnit,
   };
 

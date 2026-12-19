@@ -19,10 +19,10 @@ import { clearGroup } from '../three/webgl';
 import { UnitCommonProps } from '../types/app';
 
 const CAM_PRESETS: Record<string, CameraPreset> = {
-  iso: { position: [5.2, 3.8, 6.0], target: [0, 0, 0] },
-  top: { position: [0, 7.8, 0.01], target: [0, 0, 0] },
-  bottom: { position: [0, -7.8, 0.01], target: [0, 0, 0] },
-  front: { position: [0, 0.3, 7.8], target: [0, 0, 0] },
+  iso: { position: [5.8, 4.4, 6.8], target: [0, 0, 0] },
+  top: { position: [0, 8.6, 0.01], target: [0, 0, 0] },
+  bottom: { position: [0, -8.6, 0.01], target: [0, 0, 0] },
+  front: { position: [0, 0.3, 8.6], target: [0, 0, 0] },
 };
 
 export const Unit03StraightWire: React.FC<UnitCommonProps> = ({
@@ -31,6 +31,7 @@ export const Unit03StraightWire: React.FC<UnitCommonProps> = ({
   resetSignal,
   prediction,
   onRevealPrediction,
+  onRequestReset,
 }) => {
   const [state, setState] = useState<StraightWireState>(DEFAULT_STRAIGHT_WIRE_STATE);
   const [viewDim, setViewDim] = useState<'3d' | '2d'>('3d');
@@ -505,6 +506,7 @@ export const Unit03StraightWire: React.FC<UnitCommonProps> = ({
             paused={paused}
             cameraPreset={CAM_PRESETS[camKey]}
             cameraTrigger={camTrigger}
+            onDoubleReset={onRequestReset}
             fallback2D={render2DExamSVG()}
             onInit={({ scene }) => {
               const grp = new THREE.Group();

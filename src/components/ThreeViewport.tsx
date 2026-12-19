@@ -21,6 +21,8 @@ interface ThreeViewportProps {
   cameraPreset?: CameraPreset;
   /** Increment to force re-applying cameraPreset */
   cameraTrigger?: number;
+  /** Called on double-click (left mouse) or double-tap (touch) inside the interactive frame */
+  onDoubleReset?: () => void;
   /** Called once when Three scene is initialized. Return optional per-frame tick & cleanup. */
   onInit: (ctx: ThreeSceneContext) => {
     onFrame?: (dtSec: number, elapsedSec: number) => void;
@@ -38,11 +40,33 @@ const THEME_BG: Record<'cosmic' | 'dark' | 'light', number> = {
   light: 0xf1f5f9,
 };
 
+/**
+ * Computes responsive camera position & FOV so that 3D models fit comfortably inside
+ * both widescreen desktop viewports and narrow/square mobile portrait boxes without clipping.
+ */
+function computeResponsiveCamera(
+  preset: CameraPreset | undefined,
+  w: number,
+  h: number
+): { pos: THREE.Vector3; target: THREE.Vector3; fov: number } {
+  const aspect = w / Math.max(1, h);
+  const target = new THREE.Vector3(...(preset?.target ?? [0, 0, 0]));
+  const basePos = new THREE.Vector3(...(preset?.position ?? [0, 3.4, 8.2]));
+
+  // Pull camera smoothly farther back on narrow / square mobile frames instead of heavy fisheye FOV
+  const distScale = aspect < 1.32 ? Math.min(1.52, 1.36 / Math.max(0.78, aspect)) : 1.0;
+  const offset = basePos.clone().sub(target).multiplyScalar(distScale);
+  const pos = target.clone().add(offset);
+  const fov = aspect < 1.05 ? 46 : 42;
+  return { pos, target, fov };
+}
+
 export const ThreeViewport: React.FC<ThreeViewportProps> = ({
   theme,
   paused = false,
   cameraPreset,
   cameraTrigger = 0,
+  onDoubleReset,
   onInit,
   fallback2D,
   ariaLabel = '3D 互動電磁模型',
@@ -51,6 +75,12 @@ export const ThreeViewport: React.FC<ThreeViewportProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
+
+  const onDoubleResetRef = useRef(onDoubleReset);
+  onDoubleResetRef.current = onDoubleReset;
+
+  const presetRef = useRef(cameraPreset);
+  presetRef.current = cameraPreset;
 
   const sceneRef = useRef<THREE.Scene | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
@@ -75,14 +105,9 @@ export const ThreeViewport: React.FC<ThreeViewportProps> = ({
     scene.background = new THREE.Color(THEME_BG[theme]);
     sceneRef.current = scene;
 
-    const computeResponsiveFov = (w: number, h: number) => {
-      const aspect = w / Math.max(1, h);
-      return aspect < 1.15 ? Math.min(64, 42 / Math.max(0.68, aspect / 1.15)) : 42;
-    };
-
-    const camera = new THREE.PerspectiveCamera(computeResponsiveFov(width, height), width / height, 0.1, 120);
-    const initPos = cameraPreset?.position ?? [0, 3.2, 7.6];
-    camera.position.set(initPos[0], initPos[1], initPos[2]);
+    const initCam = computeResponsiveCamera(cameraPreset, width, height);
+    const camera = new THREE.PerspectiveCamera(initCam.fov, width / height, 0.1, 140);
+    camera.position.copy(initCam.pos);
     cameraRef.current = camera;
 
     const renderer = new THREE.WebGLRenderer({
@@ -116,10 +141,8 @@ export const ThreeViewport: React.FC<ThreeViewportProps> = ({
       RIGHT: THREE.MOUSE.PAN,
     };
     controls.minDistance = 2.2;
-    controls.maxDistance = 22;
-    if (cameraPreset?.target) {
-      controls.target.set(...cameraPreset.target);
-    }
+    controls.maxDistance = 26;
+    controls.target.copy(initCam.target);
     controls.update();
     controlsRef.current = controls;
 
@@ -131,17 +154,56 @@ export const ThreeViewport: React.FC<ThreeViewportProps> = ({
     const panXAxis = new THREE.Vector3();
     const panYAxis = new THREE.Vector3();
 
+    // Double-tap / double-click reset detector (手指連點兩下或滑鼠左鍵連點兩下重置模型)
+    let lastTapTime = 0;
+    let lastTapX = 0;
+    let lastTapY = 0;
+    let tapStartX = 0;
+    let tapStartY = 0;
+    let tapMoved = false;
+    let activePointers = 0;
+
+    const triggerReset = () => {
+      const w = Math.max(100, container.clientWidth);
+      const h = Math.max(100, container.clientHeight);
+      const fit = computeResponsiveCamera(presetRef.current, w, h);
+      camera.fov = fit.fov;
+      camera.updateProjectionMatrix();
+      targetAnimRef.current = {
+        endPos: fit.pos,
+        endTarget: fit.target,
+        progress: 0,
+      };
+      onDoubleResetRef.current?.();
+    };
+
     const domEl = renderer.domElement;
     const onPointerDownDual = (e: PointerEvent) => {
+      activePointers++;
       if (e.pointerType === 'mouse' && e.buttons === 3) {
         dualPanActive = true;
         lastPanX = e.clientX;
         lastPanY = e.clientY;
         controls.enableRotate = false;
         targetAnimRef.current = null;
+        return;
+      }
+      if (e.pointerType === 'touch' && activePointers === 1) {
+        tapStartX = e.clientX;
+        tapStartY = e.clientY;
+        tapMoved = false;
+      } else {
+        tapMoved = true;
       }
     };
+
     const onPointerMoveDual = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') {
+        if (Math.hypot(e.clientX - tapStartX, e.clientY - tapStartY) > 14) {
+          tapMoved = true;
+        }
+        return;
+      }
       if (e.pointerType !== 'mouse') return;
       if (e.buttons === 3) {
         if (!dualPanActive) {
@@ -159,7 +221,8 @@ export const ThreeViewport: React.FC<ThreeViewportProps> = ({
 
         const targetDist = camera.position.distanceTo(controls.target);
         const halfFovRad = THREE.MathUtils.degToRad(camera.fov * 0.5);
-        const worldPerPixel = (2 * targetDist * Math.tan(halfFovRad)) / Math.max(1, domEl.clientHeight);
+        const worldPerPixel =
+          (2 * targetDist * Math.tan(halfFovRad)) / Math.max(1, domEl.clientHeight);
 
         panXAxis.setFromMatrixColumn(camera.matrix, 0);
         panYAxis.setFromMatrixColumn(camera.matrix, 1);
@@ -175,12 +238,33 @@ export const ThreeViewport: React.FC<ThreeViewportProps> = ({
         controls.enableRotate = true;
       }
     };
+
     const onPointerUpDual = (e: PointerEvent) => {
+      activePointers = Math.max(0, activePointers - 1);
       if (dualPanActive && (e.buttons & 3) !== 3) {
         dualPanActive = false;
         controls.enableRotate = true;
       }
+      if (e.pointerType === 'touch' && !tapMoved && activePointers === 0) {
+        const now = performance.now();
+        const dist = Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY);
+        if (now - lastTapTime < 340 && dist < 34) {
+          lastTapTime = 0;
+          triggerReset();
+        } else {
+          lastTapTime = now;
+          lastTapX = e.clientX;
+          lastTapY = e.clientY;
+        }
+      }
     };
+
+    const onDblClick = (e: MouseEvent) => {
+      if (e.button === 0) {
+        triggerReset();
+      }
+    };
+
     const onContextMenu = (e: MouseEvent) => {
       e.preventDefault();
     };
@@ -188,9 +272,9 @@ export const ThreeViewport: React.FC<ThreeViewportProps> = ({
     domEl.addEventListener('pointerdown', onPointerDownDual, true);
     window.addEventListener('pointermove', onPointerMoveDual);
     window.addEventListener('pointerup', onPointerUpDual);
+    domEl.addEventListener('dblclick', onDblClick);
     domEl.addEventListener('contextmenu', onContextMenu);
 
-    // Cancel camera preset tween when user manually orbits
     const onControlStart = () => {
       targetAnimRef.current = null;
     };
@@ -198,22 +282,32 @@ export const ThreeViewport: React.FC<ThreeViewportProps> = ({
 
     // Balanced scientific lighting
     const ambient = new THREE.AmbientLight(0xffffff, 0.72);
-    const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 0.45);
+    const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 0.48);
     const dir1 = new THREE.DirectionalLight(0xffffff, 0.95);
     dir1.position.set(6, 10, 8);
-    const dir2 = new THREE.DirectionalLight(0x93c5fd, 0.42);
+    const dir2 = new THREE.DirectionalLight(0x93c5fd, 0.45);
     dir2.position.set(-7, -4, -6);
     scene.add(ambient, hemi, dir1, dir2);
 
     const hooks = onInit({ scene, camera, controls, renderer }) || {};
 
+    let prevWidth = width;
+    let prevHeight = height;
     const resizeObserver = new ResizeObserver((entries) => {
       for (const entry of entries) {
         const w = Math.max(100, Math.floor(entry.contentRect.width));
         const h = Math.max(100, Math.floor(entry.contentRect.height));
-        camera.fov = computeResponsiveFov(w, h);
+        const aspectChanged = Math.abs(w / h - prevWidth / prevHeight) > 0.08;
+        prevWidth = w;
+        prevHeight = h;
+        const fit = computeResponsiveCamera(presetRef.current, w, h);
+        camera.fov = fit.fov;
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
+        if (aspectChanged) {
+          camera.position.copy(fit.pos);
+          controls.target.copy(fit.target);
+        }
         renderer.setSize(w, h, false);
       }
     });
@@ -228,13 +322,12 @@ export const ThreeViewport: React.FC<ThreeViewportProps> = ({
       const rawDt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
 
-      // Smooth camera preset transition
       if (targetAnimRef.current) {
         const anim = targetAnimRef.current;
-        anim.progress = Math.min(1, anim.progress + rawDt * 3.2);
+        anim.progress = Math.min(1, anim.progress + rawDt * 3.4);
         const ease = 1 - Math.pow(1 - anim.progress, 3);
-        camera.position.lerp(anim.endPos, ease * 0.25 + 0.08);
-        controls.target.lerp(anim.endTarget, ease * 0.25 + 0.08);
+        camera.position.lerp(anim.endPos, ease * 0.28 + 0.08);
+        controls.target.lerp(anim.endTarget, ease * 0.28 + 0.08);
         if (anim.progress >= 1) {
           camera.position.copy(anim.endPos);
           controls.target.copy(anim.endTarget);
@@ -258,6 +351,7 @@ export const ThreeViewport: React.FC<ThreeViewportProps> = ({
       domEl.removeEventListener('pointerdown', onPointerDownDual, true);
       window.removeEventListener('pointermove', onPointerMoveDual);
       window.removeEventListener('pointerup', onPointerUpDual);
+      domEl.removeEventListener('dblclick', onDblClick);
       domEl.removeEventListener('contextmenu', onContextMenu);
       controls.removeEventListener('start', onControlStart);
       hooks.onCleanup?.();
@@ -274,19 +368,22 @@ export const ThreeViewport: React.FC<ThreeViewportProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [webglOk]);
 
-  // Update background smoothly on theme change without recreating renderer
   useEffect(() => {
     if (sceneRef.current) {
       sceneRef.current.background = new THREE.Color(THEME_BG[theme]);
     }
   }, [theme]);
 
-  // Apply camera preset transitions
   useEffect(() => {
-    if (!cameraPreset || !cameraRef.current || !controlsRef.current) return;
+    if (!cameraPreset || !cameraRef.current || !controlsRef.current || !containerRef.current) return;
+    const w = Math.max(100, containerRef.current.clientWidth);
+    const h = Math.max(100, containerRef.current.clientHeight);
+    const fit = computeResponsiveCamera(cameraPreset, w, h);
+    cameraRef.current.fov = fit.fov;
+    cameraRef.current.updateProjectionMatrix();
     targetAnimRef.current = {
-      endPos: new THREE.Vector3(...cameraPreset.position),
-      endTarget: new THREE.Vector3(...(cameraPreset.target ?? [0, 0, 0])),
+      endPos: fit.pos,
+      endTarget: fit.target,
       progress: 0,
     };
   }, [cameraPreset, cameraTrigger]);

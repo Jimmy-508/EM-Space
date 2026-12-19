@@ -18,9 +18,9 @@ import { clearGroup } from '../three/webgl';
 import { UnitCommonProps } from '../types/app';
 
 const CAM_PRESETS: Record<string, CameraPreset> = {
-  iso: { position: [4.8, 3.2, 6.5], target: [0.35, 0, 0] },
-  front: { position: [0.25, 0.3, 7.6], target: [0.25, 0, 0] },
-  top: { position: [0.25, 7.8, 0.01], target: [0.25, 0, 0] },
+  iso: { position: [5.4, 3.6, 7.6], target: [0.4, 0, 0] },
+  front: { position: [0.35, 0.3, 8.4], target: [0.35, 0, 0] },
+  top: { position: [0.35, 8.6, 0.01], target: [0.35, 0, 0] },
 };
 
 export const Unit06RightHandPalm: React.FC<UnitCommonProps> = ({
@@ -29,6 +29,7 @@ export const Unit06RightHandPalm: React.FC<UnitCommonProps> = ({
   resetSignal,
   prediction,
   onRevealPrediction,
+  onRequestReset,
 }) => {
   const [subMode, setSubMode] = useState<'lab' | 'drill'>('lab');
   const [viewDim, setViewDim] = useState<'3d' | '2d'>('3d');
@@ -532,6 +533,7 @@ export const Unit06RightHandPalm: React.FC<UnitCommonProps> = ({
               paused={paused}
               cameraPreset={CAM_PRESETS[camKey]}
               cameraTrigger={camTrigger}
+              onDoubleReset={onRequestReset}
               fallback2D={render2DExamSVG()}
               onInit={({ scene }) => {
                 const grp = new THREE.Group();

@@ -15,9 +15,9 @@ import { clearGroup } from '../three/webgl';
 import { UnitCommonProps } from '../types/app';
 
 const CAM_PRESETS: Record<string, CameraPreset> = {
-  iso: { position: [3.6, 2.5, 6.2], target: [0, -0.2, 0.2] },
-  front: { position: [0, 0.1, 7.2], target: [0, 0, 0.2] },
-  commutator: { position: [1.6, 1.0, 4.4], target: [0, 0, 1.4] },
+  iso: { position: [4.4, 3.1, 7.6], target: [0, -0.25, 0.2] },
+  front: { position: [0, 0.1, 8.2], target: [0, -0.2, 0.2] },
+  commutator: { position: [1.8, 1.1, 5.0], target: [0, -0.1, 1.4] },
 };
 
 export const Unit07DCMotor: React.FC<UnitCommonProps> = ({
@@ -26,8 +26,11 @@ export const Unit07DCMotor: React.FC<UnitCommonProps> = ({
   resetSignal,
   prediction,
   onRevealPrediction,
+  onRequestReset,
 }) => {
-  const [motor, setMotor] = useState<DCMotorState>(DEFAULT_DC_MOTOR_STATE);
+  const [running, setRunning] = useState(DEFAULT_DC_MOTOR_STATE.running);
+  const [batteryPolarity, setBatteryPolarity] = useState<1 | -1>(DEFAULT_DC_MOTOR_STATE.batteryPolarity);
+  const [speedScale, setSpeedScale] = useState(DEFAULT_DC_MOTOR_STATE.speedScale);
   const [showHousing, setShowHousing] = useState(false);
   const [showCurrent, setShowCurrent] = useState(true);
   const [showForces, setShowForces] = useState(true);
@@ -35,13 +38,18 @@ export const Unit07DCMotor: React.FC<UnitCommonProps> = ({
   const [camKey, setCamKey] = useState<string>('iso');
   const [camTrigger, setCamTrigger] = useState(0);
 
-  // Throttled live readout angle for UI display without React re-render every frame
+  // Throttled live readout angle for UI display without React re-render resetting physics ref!
   const [displayTheta, setDisplayTheta] = useState(DEFAULT_DC_MOTOR_STATE.thetaDeg);
+
+  // Single authoritative simulation ref — NEVER overwritten during React render!
+  const motorRef = useRef<DCMotorState>({ ...DEFAULT_DC_MOTOR_STATE });
 
   useEffect(() => {
     if (resetSignal === 0) return;
-    setMotor(DEFAULT_DC_MOTOR_STATE);
-    motorRef.current = DEFAULT_DC_MOTOR_STATE;
+    motorRef.current = { ...DEFAULT_DC_MOTOR_STATE };
+    setRunning(DEFAULT_DC_MOTOR_STATE.running);
+    setBatteryPolarity(DEFAULT_DC_MOTOR_STATE.batteryPolarity);
+    setSpeedScale(DEFAULT_DC_MOTOR_STATE.speedScale);
     setDisplayTheta(DEFAULT_DC_MOTOR_STATE.thetaDeg);
     setShowHousing(false);
     setShowCurrent(true);
@@ -49,11 +57,11 @@ export const Unit07DCMotor: React.FC<UnitCommonProps> = ({
     setAdvancedMode(false);
     setCamKey('iso');
     setCamTrigger((t) => t + 1);
+    syncRotorVisuals(DEFAULT_DC_MOTOR_STATE.thetaDeg, DEFAULT_DC_MOTOR_STATE.batteryPolarity);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resetSignal]);
 
   const hideForce = prediction.enabled && !prediction.revealed && prediction.hideForce;
-  const motorRef = useRef<DCMotorState>(motor);
-  motorRef.current = motor;
 
   const showCurrentRef = useRef(showCurrent);
   showCurrentRef.current = showCurrent;
@@ -61,8 +69,8 @@ export const Unit07DCMotor: React.FC<UnitCommonProps> = ({
   showForcesRef.current = showForces && !hideForce;
 
   const liveFrame = useMemo(
-    () => evaluateDCMotor(displayTheta, motor.batteryPolarity, true),
-    [displayTheta, motor.batteryPolarity]
+    () => evaluateDCMotor(displayTheta, batteryPolarity, true),
+    [displayTheta, batteryPolarity]
   );
 
   // Scene object refs updated smoothly at 60 FPS without reallocating geometries
@@ -356,7 +364,7 @@ export const Unit07DCMotor: React.FC<UnitCommonProps> = ({
 
     // 4. External wires & Battery below commutator
     const batY = -1.75;
-    const bat = createBattery3D(motor.batteryPolarity, 0.55);
+    const bat = createBattery3D(batteryPolarity, 0.55);
     bat.position.set(0, batY, commZ);
     root.add(bat);
 
@@ -412,23 +420,23 @@ export const Unit07DCMotor: React.FC<UnitCommonProps> = ({
       rebuildStaticAndRotor(staticGroupRef.current);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [motor.batteryPolarity, showHousing, theme]);
+  }, [batteryPolarity, showHousing, theme]);
 
   useEffect(() => {
     syncRotorVisuals(motorRef.current.thetaDeg, motorRef.current.batteryPolarity);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showCurrent, showForces, hideForce, motor.thetaDeg]);
+  }, [showCurrent, showForces, hideForce]);
 
   const handleManualAngle = (deg: number) => {
-    const next: DCMotorState = {
+    const clamped = normalizeAngle360(deg);
+    motorRef.current = {
       ...motorRef.current,
       running: false,
-      thetaDeg: normalizeAngle360(deg),
+      thetaDeg: clamped,
     };
-    motorRef.current = next;
-    setMotor(next);
-    setDisplayTheta(next.thetaDeg);
-    syncRotorVisuals(next.thetaDeg, next.batteryPolarity);
+    setRunning(false);
+    setDisplayTheta(clamped);
+    syncRotorVisuals(clamped, motorRef.current.batteryPolarity);
   };
 
   const handleStep = () => {
@@ -508,6 +516,7 @@ export const Unit07DCMotor: React.FC<UnitCommonProps> = ({
           paused={paused}
           cameraPreset={CAM_PRESETS[camKey]}
           cameraTrigger={camTrigger}
+          onDoubleReset={onRequestReset}
           fallback2D={render2DFallback()}
           onInit={({ scene }) => {
             const grp = new THREE.Group();
@@ -560,23 +569,22 @@ export const Unit07DCMotor: React.FC<UnitCommonProps> = ({
           <div className="em-btn-row">
             <button
               type="button"
-              className={`em-btn ${motor.running ? 'is-on' : 'is-primary'}`}
+              className={`em-btn ${running ? 'is-on' : 'is-primary'}`}
               onClick={() => {
-                const next = { ...motorRef.current, running: !motorRef.current.running };
-                motorRef.current = next;
-                setMotor(next);
+                const nextRunning = !motorRef.current.running;
+                motorRef.current = { ...motorRef.current, running: nextRunning };
+                setRunning(nextRunning);
               }}
             >
-              {motor.running ? '停止' : '啟動'}
+              {running ? '停止' : '啟動'}
             </button>
             <button
               type="button"
               className="em-btn"
               onClick={() => {
                 const nextPol: 1 | -1 = motorRef.current.batteryPolarity === 1 ? -1 : 1;
-                const next = { ...motorRef.current, batteryPolarity: nextPol };
-                motorRef.current = next;
-                setMotor(next);
+                motorRef.current = { ...motorRef.current, batteryPolarity: nextPol };
+                setBatteryPolarity(nextPol);
               }}
             >
               反轉電池正負極
@@ -585,18 +593,15 @@ export const Unit07DCMotor: React.FC<UnitCommonProps> = ({
           <div className="em-btn-row">
             <button
               type="button"
-              className={`em-btn em-btn-stack ${motor.speedScale < 0.5 ? 'is-active' : ''}`}
+              className={`em-btn em-btn-stack ${speedScale < 0.5 ? 'is-active' : ''}`}
               onClick={() => {
-                const next = {
-                  ...motorRef.current,
-                  speedScale: motorRef.current.speedScale < 0.5 ? 1.0 : 0.25,
-                };
-                motorRef.current = next;
-                setMotor(next);
+                const nextScale = motorRef.current.speedScale < 0.5 ? 1.0 : 0.3;
+                motorRef.current = { ...motorRef.current, speedScale: nextScale };
+                setSpeedScale(nextScale);
               }}
             >
-              <span>{motor.speedScale < 0.5 ? '恢復正常' : '慢速播放'}</span>
-              <span className="em-btn-sub">{motor.speedScale < 0.5 ? '正常速度' : '觀察換向'}</span>
+              <span>{speedScale < 0.5 ? '恢復正常' : '慢速播放'}</span>
+              <span className="em-btn-sub">{speedScale < 0.5 ? '正常速度' : '觀察換向'}</span>
             </button>
             <button type="button" className="em-btn em-btn-stack" onClick={handleStep}>
               <span>單步觀察</span>
