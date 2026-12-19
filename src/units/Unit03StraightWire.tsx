@@ -19,10 +19,11 @@ import { clearGroup } from '../three/webgl';
 import { UnitCommonProps } from '../types/app';
 
 const CAM_PRESETS: Record<string, CameraPreset> = {
-  iso: { position: [5.8, 4.4, 6.8], target: [0, 0, 0] },
+  iso: { position: [5.8, 4.2, 6.8], target: [0, -0.2, 0] },
   top: { position: [0, 8.6, 0.01], target: [0, 0, 0] },
   bottom: { position: [0, -8.6, 0.01], target: [0, 0, 0] },
-  front: { position: [0, 0.3, 8.6], target: [0, 0, 0] },
+  front: { position: [0, 0.2, 8.6], target: [0, -0.2, 0] },
+  hand: { position: [1.6, -0.5, 4.2], target: [0, -1.2, 0] },
 };
 
 export const Unit03StraightWire: React.FC<UnitCommonProps> = ({
@@ -243,11 +244,12 @@ export const Unit03StraightWire: React.FC<UnitCommonProps> = ({
       group.add(rLine);
     }
 
-    // TRUE 3D Right-Hand Grip Model synced to current direction (thumb = I, curled fingers = B)
+    // TRUE Sculpted 3D Right-Hand Grip synced to current direction (thumb = I, curled fingers = B)
+    // Wire radius is 0.085; gripRadius 0.24 leaves clean non-penetrating clearance around wire
     if (showRightHand && state.switchClosed && !hideField) {
-      const hand = createRightHandGrip3D('wire', 0.42);
-      orientRightHandGrip(hand, { x: 0, y: state.currentSign, z: 0 });
-      hand.position.set(0, -1.45, 0);
+      const hand = createRightHandGrip3D('wire', 0.24);
+      orientRightHandGrip(hand, { x: 0, y: state.currentSign, z: 0 }, { x: 0, y: 0, z: 1 });
+      hand.position.set(0, -1.3, 0);
       group.add(hand);
     }
   };
@@ -483,6 +485,7 @@ export const Unit03StraightWire: React.FC<UnitCommonProps> = ({
                 ['top', '俯視'],
                 ['bottom', '仰視'],
                 ['front', '正視'],
+                ...(showRightHand ? ([['hand', '手勢視角']] as const) : []),
               ] as const
             ).map(([k, label]) => (
               <button

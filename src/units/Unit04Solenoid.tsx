@@ -29,6 +29,7 @@ const CAM_PRESETS: Record<string, CameraPreset> = {
   side: { position: [0, -0.1, 8.2], target: [0, -0.35, 0] },
   leftEnd: { position: [-7.4, 0.1, 0.01], target: [0, 0, 0] },
   rightEnd: { position: [7.4, 0.1, 0.01], target: [0, 0, 0] },
+  hand: { position: [1.8, 1.9, 6.2], target: [0, 0.05, 0] },
 };
 
 export const Unit04Solenoid: React.FC<UnitCommonProps> = ({
@@ -187,26 +188,26 @@ export const Unit04Solenoid: React.FC<UnitCommonProps> = ({
         color: '#FFFFFF',
         bgColor: 'rgba(239, 68, 68, 0.92)',
         borderColor: '#FCA5A5',
-        scale: 0.56,
+        scale: 0.54,
       });
-      nTag.position.set(nX, coilGeo.radius + 0.45, 0);
+      nTag.position.set(nX, coilGeo.radius + 0.68, 0);
 
       const sTag = makeTextSprite('S 極', {
         color: '#FFFFFF',
         bgColor: 'rgba(59, 130, 246, 0.92)',
         borderColor: '#93C5FD',
-        scale: 0.56,
+        scale: 0.54,
       });
-      sTag.position.set(sX, coilGeo.radius + 0.45, 0);
+      sTag.position.set(sX, coilGeo.radius + 0.68, 0);
 
       group.add(nTag, sTag);
     }
 
-    // 6. TRUE 3D Right-Hand Grip Model:
-    // Four fingers curl along coil current direction; Thumb points strictly along internalFieldDir (N pole)!
+    // 6. TRUE Sculpted 3D Right-Hand Grip wrapping cleanly OUTSIDE the coil:
+    // Four fingers curl across FRONT (+Z) matching coil current; Thumb points strictly to N pole!
     if (showRightHand && state.switchClosed && !hideField && !hidePoles) {
       const hand = createRightHandGrip3D('solenoid', coilGeo.radius + 0.14);
-      orientRightHandGrip(hand, analysis.internalFieldDir);
+      orientRightHandGrip(hand, analysis.internalFieldDir, { x: 0, y: 0, z: 1 });
       hand.position.set(0, 0, 0);
       group.add(hand);
     }
@@ -424,6 +425,7 @@ export const Unit04Solenoid: React.FC<UnitCommonProps> = ({
                 ['side', '側面'],
                 ['leftEnd', '左端面'],
                 ['rightEnd', '右端面'],
+                ...(showRightHand ? ([['hand', '手勢視角']] as const) : []),
               ] as const
             ).map(([k, label]) => (
               <button

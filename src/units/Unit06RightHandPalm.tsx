@@ -18,9 +18,15 @@ import { clearGroup } from '../three/webgl';
 import { UnitCommonProps } from '../types/app';
 
 const CAM_PRESETS: Record<string, CameraPreset> = {
-  iso: { position: [5.4, 3.6, 7.6], target: [0.4, 0, 0] },
-  front: { position: [0.35, 0.3, 8.4], target: [0.35, 0, 0] },
-  top: { position: [0.35, 8.6, 0.01], target: [0.35, 0, 0] },
+  iso: { position: [5.6, 3.4, 8.2], target: [0.85, 0.05, 0] },
+  front: { position: [0.85, 0.25, 9.0], target: [0.85, 0.05, 0] },
+  top: { position: [0.85, 9.0, 0.01], target: [0.85, 0.05, 0] },
+  hand: { position: [5.0, 1.8, 4.8], target: [2.7, 0.1, 0.35] },
+};
+
+const HAND_FOCUS_CAM: CameraPreset = {
+  position: [2.8, 1.7, 4.4],
+  target: [0.15, 0.15, 0.1],
 };
 
 export const Unit06RightHandPalm: React.FC<UnitCommonProps> = ({
@@ -32,7 +38,7 @@ export const Unit06RightHandPalm: React.FC<UnitCommonProps> = ({
   onRequestReset,
 }) => {
   const [subMode, setSubMode] = useState<'lab' | 'drill'>('lab');
-  const [viewDim, setViewDim] = useState<'3d' | '2d'>('3d');
+  const [viewDim, setViewDim] = useState<'3d' | 'handFocus' | '2d'>('3d');
   const [state, setState] = useState<PalmRuleState>(DEFAULT_PALM_RULE_STATE);
   const [showArrows, setShowArrows] = useState(true);
   const [showRightHand, setShowRightHand] = useState(true);
@@ -105,6 +111,53 @@ export const Unit06RightHandPalm: React.FC<UnitCommonProps> = ({
   const rebuildScene = (group: THREE.Group) => {
     clearGroup(group);
     wireMovableRef.current = null;
+
+    // Optional "手勢特寫" mode: displays ONLY the sculpted 3D Right-Hand Open Palm + I/B/F arrows cleanly at center
+    if (viewDim === 'handFocus') {
+      if (state.switchClosed && !hideForce && !hideField && result.isPerpendicularForHand && result.handBasis) {
+        const palmHand = createRightHandOpenPalm3D({ showArrows: showArrows, showLabels: true });
+        orientRightHandOpenPalm(
+          palmHand,
+          result.handBasis.thumb,
+          result.handBasis.fingers,
+          result.handBasis.palm
+        );
+        palmHand.scale.setScalar(1.18);
+        group.add(palmHand);
+      } else {
+        // Non-perpendicular or power-off: show pure physical arrows without unnatural hand pose
+        if (!hideField) {
+          group.add(
+            createVectorArrow3D(new THREE.Vector3(0, 0, 0), toThreeVec(result.bUnit), 1.85, PHYSICS_COLORS.fieldHex, {
+              label: 'B 磁場',
+              labelColor: '#38BDF8',
+              labelScale: 0.46,
+            })
+          );
+        }
+        if (state.switchClosed) {
+          group.add(
+            createVectorArrow3D(new THREE.Vector3(0, 0, 0), toThreeVec(result.iUnit), 1.75, PHYSICS_COLORS.currentHex, {
+              label: 'I 電流',
+              labelColor: '#FBBF24',
+              labelScale: 0.46,
+            })
+          );
+        }
+        if (state.switchClosed && !hideForce && result.forceMagnitude > 0.05) {
+          group.add(
+            createVectorArrow3D(
+              new THREE.Vector3(0, 0, 0),
+              toThreeVec(result.fUnit),
+              0.9 + result.sinTheta * 1.0,
+              PHYSICS_COLORS.forceHex,
+              { label: 'F 受力', labelColor: '#4ADE80', labelScale: 0.48 }
+            )
+          );
+        }
+      }
+      return;
+    }
 
     // 1. U-shaped Permanent Magnet oriented cleanly around the wire
     const isVertB =
@@ -267,7 +320,7 @@ export const Unit06RightHandPalm: React.FC<UnitCommonProps> = ({
     group.add(wireGrp);
     wireMovableRef.current = wireGrp;
 
-    // 4. TRUE 3D Right-Hand Open Palm Model (only displayed in perpendicular regime to avoid unnatural pose!)
+    // 4. TRUE Sculpted 3D Right-Hand Open Palm (only displayed in perpendicular regime to avoid unnatural pose!)
     if (
       showRightHand &&
       state.switchClosed &&
@@ -276,22 +329,22 @@ export const Unit06RightHandPalm: React.FC<UnitCommonProps> = ({
       result.isPerpendicularForHand &&
       result.handBasis
     ) {
-      const palmHand = createRightHandOpenPalm3D();
+      const palmHand = createRightHandOpenPalm3D({ showArrows: showArrows, showLabels: true });
       orientRightHandOpenPalm(
         palmHand,
         result.handBasis.thumb,
         result.handBasis.fingers,
         result.handBasis.palm
       );
-      // Position hand cleanly beside the magnet so hand labels & apparatus labels never overlap
-      palmHand.scale.setScalar(0.76);
-      palmHand.position.set(2.35, 0.1, 0.85);
+      // Clean breathing clearance beside the U-magnet so apparatus arrows & hand never overlap
+      palmHand.scale.setScalar(0.88);
+      palmHand.position.set(2.85, 0.05, 0.35);
       group.add(palmHand);
     }
   };
 
   useEffect(() => {
-    if (groupRef.current && subMode === 'lab' && viewDim === '3d') {
+    if (groupRef.current && subMode === 'lab' && (viewDim === '3d' || viewDim === 'handFocus')) {
       rebuildScene(groupRef.current);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -509,6 +562,7 @@ export const Unit06RightHandPalm: React.FC<UnitCommonProps> = ({
                 ['iso', '立體'],
                 ['front', '正視'],
                 ['top', '俯視'],
+                ...(showRightHand ? ([['hand', '手勢視角']] as const) : []),
               ] as const
             ).map(([k, label]) => (
               <button
@@ -527,12 +581,12 @@ export const Unit06RightHandPalm: React.FC<UnitCommonProps> = ({
         )}
 
         {subMode === 'lab' ? (
-          viewDim === '3d' ? (
+          viewDim === '3d' || viewDim === 'handFocus' ? (
             <ThreeViewport
               theme={theme}
               paused={paused}
-              cameraPreset={CAM_PRESETS[camKey]}
-              cameraTrigger={camTrigger}
+              cameraPreset={viewDim === 'handFocus' ? HAND_FOCUS_CAM : CAM_PRESETS[camKey]}
+              cameraTrigger={camTrigger + (viewDim === 'handFocus' ? 1000 : 0)}
               onDoubleReset={onRequestReset}
               fallback2D={render2DExamSVG()}
               onInit={({ scene }) => {
@@ -620,7 +674,14 @@ export const Unit06RightHandPalm: React.FC<UnitCommonProps> = ({
                   className={`em-seg-btn ${viewDim === '3d' ? 'is-active' : ''}`}
                   onClick={() => setViewDim('3d')}
                 >
-                  3D 立體
+                  3D 實驗
+                </button>
+                <button
+                  type="button"
+                  className={`em-seg-btn ${viewDim === 'handFocus' ? 'is-active' : ''}`}
+                  onClick={() => setViewDim('handFocus')}
+                >
+                  手勢特寫
                 </button>
                 <button
                   type="button"

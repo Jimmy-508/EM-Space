@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
 import { barMagnetFieldAt, DEFAULT_BAR_MAGNET, generateBarMagnetFieldLines } from '../barMagnet';
 import { computeOersted, DEFAULT_OERSTED_STATE } from '../oersted';
 import { computeStraightWire2D, straightWireFieldAt } from '../straightWire';
@@ -13,6 +14,7 @@ import {
 import { evaluateDCMotor, stepDCMotor, DEFAULT_DC_MOTOR_STATE } from '../dcMotor';
 import { ALL_QUIZ_CATEGORIES, generateQuestion } from '../quizGenerator';
 import { CARDINAL_VECTORS, cross, dot, length, normalize } from '../vec3';
+import { orientRightHandGrip, orientRightHandOpenPalm } from '../../three/rightHand';
 
 describe('EM-Space Physics Engine Acceptance Verification', () => {
   it('01 Bar Magnet: external field N->S, internal field S->N, closed loops', () => {
@@ -277,6 +279,51 @@ describe('EM-Space Physics Engine Acceptance Verification', () => {
         expect(q.prompt.length).toBeGreaterThan(10);
         expect(q.explanation.length).toBeGreaterThan(8);
       }
+    }
+  });
+
+  it('3D Right-Hand Orientations (Units 03, 04, 06): pure right-handed rotations (det=+1) and exact vector alignment', () => {
+    // Grip orientation for Unit 03 (I = +Y, -Y) & Unit 04 (N = -X, +X)
+    const gripCases = [
+      { thumb: { x: 0, y: 1, z: 0 }, expectedFrontCurl: new THREE.Vector3(1, 0, 0) },   // Wire I up => front B points +X
+      { thumb: { x: 0, y: -1, z: 0 }, expectedFrontCurl: new THREE.Vector3(-1, 0, 0) }, // Wire I down => front B points -X
+      { thumb: { x: -1, y: 0, z: 0 }, expectedFrontCurl: new THREE.Vector3(0, 1, 0) },  // Solenoid Left-N => front I flows +Y (up)
+      { thumb: { x: 1, y: 0, z: 0 }, expectedFrontCurl: new THREE.Vector3(0, -1, 0) },  // Solenoid Right-N => front I flows -Y (down)
+    ];
+
+    for (const c of gripCases) {
+      const grp = new THREE.Group();
+      orientRightHandGrip(grp, c.thumb, { x: 0, y: 0, z: 1 });
+      const mat = new THREE.Matrix4().makeRotationFromQuaternion(grp.quaternion);
+      expect(mat.determinant()).toBeCloseTo(1, 5);
+
+      const thumbWorld = new THREE.Vector3(0, 1, 0).applyQuaternion(grp.quaternion);
+      expect(thumbWorld.x).toBeCloseTo(c.thumb.x, 5);
+      expect(thumbWorld.y).toBeCloseTo(c.thumb.y, 5);
+      expect(thumbWorld.z).toBeCloseTo(c.thumb.z, 5);
+
+      const frontCurlWorld = new THREE.Vector3(1, 0, 0).applyQuaternion(grp.quaternion);
+      expect(frontCurlWorld.dot(c.expectedFrontCurl)).toBeCloseTo(1, 5);
+    }
+
+    // Open Palm orientation across all 24 perpendicular triples: local (+X,+Y,+Z) -> (I, B, F = I × B)
+    for (const t of getAllPerpendicularTriples()) {
+      const grp = new THREE.Group();
+      const vI = CARDINAL_VECTORS[t.dirI];
+      const vB = CARDINAL_VECTORS[t.dirB];
+      const vF = CARDINAL_VECTORS[t.dirF];
+      orientRightHandOpenPalm(grp, vI, vB, vF);
+
+      const mat = new THREE.Matrix4().makeRotationFromQuaternion(grp.quaternion);
+      expect(mat.determinant()).toBeCloseTo(1, 5);
+
+      const wThumb = new THREE.Vector3(1, 0, 0).applyQuaternion(grp.quaternion);
+      const wFingers = new THREE.Vector3(0, 1, 0).applyQuaternion(grp.quaternion);
+      const wPalm = new THREE.Vector3(0, 0, 1).applyQuaternion(grp.quaternion);
+
+      expect(wThumb.dot(new THREE.Vector3(vI.x, vI.y, vI.z))).toBeCloseTo(1, 5);
+      expect(wFingers.dot(new THREE.Vector3(vB.x, vB.y, vB.z))).toBeCloseTo(1, 5);
+      expect(wPalm.dot(new THREE.Vector3(vF.x, vF.y, vF.z))).toBeCloseTo(1, 5);
     }
   });
 });
