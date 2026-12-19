@@ -5,6 +5,12 @@ import { analyzeSolenoid, CoilMode } from './solenoid';
 import { computeElectromagnet, CoreMaterial } from './electromagnet';
 import { computePalmRule, solveUniquePerpendicularThird } from './rightHandPalm';
 import { evaluateDCMotor } from './dcMotor';
+import {
+  computeInductionFromVelocity,
+  DEFAULT_INDUCTION_LAB_STATE,
+  evaluateComparePeak,
+  INDUCTION_COMPARISONS,
+} from './induction';
 import { CARDINAL_LABELS_ZH, CardinalDir, length, normalize } from './vec3';
 import { UnitId } from './constants';
 
@@ -18,7 +24,14 @@ export type QuizCategory =
   | '05_electromagnet'
   | '06_palm_dir'
   | '06_palm_reverse'
-  | '07_motor';
+  | '07_motor'
+  | '08_induction_move'
+  | '08_induction_static'
+  | '08_induction_flip'
+  | '08_induction_factors'
+  | '08_induction_relative'
+  | '08_motor_vs_generator'
+  | '08_induction_apps';
 
 export interface QuizDiagramSpec {
   type:
@@ -30,14 +43,17 @@ export interface QuizDiagramSpec {
     | 'coil_endface'
     | 'electromagnet_compare'
     | 'palm_2d'
-    | 'motor_front';
+    | 'motor_front'
+    | 'induction_lab'
+    | 'induction_compare'
+    | 'generator_vs_motor';
   data: Record<string, unknown>;
 }
 
 export interface QuizQuestion {
   id: string;
   category: QuizCategory;
-  unitId: Exclude<UnitId, '08'>;
+  unitId: Exclude<UnitId, '09'>;
   unitLabel: string;
   difficulty: '基礎' | '會考圖形';
   prompt: string;
@@ -49,7 +65,7 @@ export interface QuizQuestion {
   verifyHint: string;
 }
 
-export const QUIZ_CATEGORY_UNITS: Record<QuizCategory, Exclude<UnitId, '08'>> = {
+export const QUIZ_CATEGORY_UNITS: Record<QuizCategory, Exclude<UnitId, '09'>> = {
   '01_magnet_compass': '01',
   '02_oersted': '02',
   '03_straight_dir': '03',
@@ -60,6 +76,13 @@ export const QUIZ_CATEGORY_UNITS: Record<QuizCategory, Exclude<UnitId, '08'>> = 
   '06_palm_dir': '06',
   '06_palm_reverse': '06',
   '07_motor': '07',
+  '08_induction_move': '08',
+  '08_induction_static': '08',
+  '08_induction_flip': '08',
+  '08_induction_factors': '08',
+  '08_induction_relative': '08',
+  '08_motor_vs_generator': '08',
+  '08_induction_apps': '08',
 };
 
 function dirVecToArrowLabel(dx: number, dy: number): string {
@@ -591,6 +614,274 @@ export function generateQuestion(category: QuizCategory, seed: number): QuizQues
         };
       }
     }
+
+    case '08_induction_move': {
+      const base = { ...DEFAULT_INDUCTION_LAB_STATE, magnetX: -1.4, magnetPolarity: 1 as const };
+      const moveIn = computeInductionFromVelocity(base, 2.5, 0);
+      const moveOut = computeInductionFromVelocity(base, -2.5, 0);
+      const opposite = moveIn.inducedCurrent * moveOut.inducedCurrent < 0;
+      const correct = opposite
+        ? '檢流計指針會朝相反方向（向右）偏轉'
+        : '檢流計指針維持同方向偏轉';
+      const options = [
+        '檢流計指針會朝相反方向（向右）偏轉',
+        '檢流計指針維持同方向（向左）偏轉',
+        '檢流計指針停在零刻度不動',
+        '檢流計指針偏轉角度變為原來的十倍',
+      ];
+      return {
+        id: `q08m_${s}`,
+        category,
+        unitId: '08',
+        unitLabel: '08 電磁感應',
+        difficulty: '會考圖形',
+        prompt: `如圖，將棒形磁鐵的 N 極由左側快速靠近並插入接有檢流計的螺線管時，指針向左偏轉。若改將此磁鐵由線圈內向左抽出遠離線圈，檢流計指針將如何變化？`,
+        diagram: {
+          type: 'induction_lab',
+          data: { polarity: 1, motion: 'out', galvoHint: '?' },
+        },
+        options,
+        correctIndex: options.indexOf(correct),
+        explanation: '磁鐵遠離線圈與靠近線圈時的磁場變化趨勢相反，因此產生的感應電流方向也會相反。',
+        verifyHint: '前往 08 電磁感應拖曳磁鐵移入與移出線圈觀察檢流計偏轉。',
+      };
+    }
+
+    case '08_induction_static': {
+      const stillIn = computeInductionFromVelocity(
+        { ...DEFAULT_INDUCTION_LAB_STATE, magnetX: 0 },
+        0,
+        0
+      );
+      const isZero = stillIn.inducedCurrent === 0;
+      const correct = isZero
+        ? '回到零刻度（無感應電流）'
+        : '持續維持最大偏轉角';
+      const options = [
+        '回到零刻度（無感應電流）',
+        '持續維持最大偏轉角不變',
+        '來回劇烈擺動不停',
+        '改向反方向持續偏轉',
+      ];
+      return {
+        id: `q08s_${s}`,
+        category,
+        unitId: '08',
+        unitLabel: '08 電磁感應',
+        difficulty: '基礎',
+        prompt: `將一強力棒形磁鐵完全推入螺線管中央後「保持靜止不動」，此時接在線圈兩端的檢流計指針會呈現何種狀態？`,
+        diagram: {
+          type: 'induction_lab',
+          data: { polarity: 1, motion: 'static_in', galvoHint: '?' },
+        },
+        options,
+        correctIndex: options.indexOf(correct),
+        explanation: '磁鐵靜止時穿過線圈的磁場不再發生變化，因此不會持續產生感應電流，檢流計指針會回到零。',
+        verifyHint: '前往 08 電磁感應將磁鐵移至線圈中央並放開滑鼠觀察指針歸零。',
+      };
+    }
+
+    case '08_induction_flip': {
+      const base = { ...DEFAULT_INDUCTION_LAB_STATE, magnetX: -1.4, magnetPolarity: 1 as const };
+      const r1 = computeInductionFromVelocity(base, 2.5, 0);
+      const rSwapPole = computeInductionFromVelocity({ ...base, magnetPolarity: -1 }, 2.5, 0);
+      const rSwapBoth = computeInductionFromVelocity({ ...base, magnetPolarity: -1 }, -2.5, 0);
+      const variant = s % 2;
+
+      if (variant === 0) {
+        const flipped = r1.inducedCurrent * rSwapPole.inducedCurrent < 0;
+        const correct = flipped ? '指針偏轉方向相反（改向右偏轉）' : '指針偏轉方向不變';
+        const options = [
+          '指針偏轉方向相反（改向右偏轉）',
+          '指針偏轉方向完全不變',
+          '指針歸零不再偏轉',
+          '磁鐵會自動彈出且無電流',
+        ];
+        return {
+          id: `q08f_${s}`,
+          category,
+          unitId: '08',
+          unitLabel: '08 電磁感應',
+          difficulty: '會考圖形',
+          prompt: `承電磁感應實驗：原本以 N 極朝右靠近線圈時，檢流計指針向左偏轉。若「交換磁鐵 N、S 極」，改以 S 極朝右用相同方式靠近線圈，檢流計將如何偏轉？`,
+          diagram: {
+            type: 'induction_lab',
+            data: { polarity: -1, motion: 'in', galvoHint: '?' },
+          },
+          options,
+          correctIndex: options.indexOf(correct),
+          explanation: '僅交換磁極方向而運動方式相同時，穿過線圈的磁場方向相反，感應電流與檢流計偏轉方向也會反轉。',
+          verifyHint: '前往 08 電磁感應點擊「交換 N / S 極」後再次移入線圈驗證。',
+        };
+      } else {
+        const same = r1.inducedCurrent * rSwapBoth.inducedCurrent > 0;
+        const correct = same ? '指針偏轉方向與原本相同（仍向左偏轉）' : '指針偏轉方向相反';
+        const options = [
+          '指針偏轉方向與原本相同（仍向左偏轉）',
+          '指針偏轉方向與原本相反（改向右偏轉）',
+          '兩種反轉互相抵銷，故檢流計歸零',
+          '無法判斷偏轉方向',
+        ];
+        return {
+          id: `q08f_${s}`,
+          category,
+          unitId: '08',
+          unitLabel: '08 電磁感應',
+          difficulty: '會考圖形',
+          prompt: `原本以 N 極朝右靠近線圈時，檢流計向左偏轉。若「同時」交換為 S 極朝右並改為遠離線圈，檢流計偏轉方向與原本相比為何？`,
+          diagram: {
+            type: 'induction_lab',
+            data: { polarity: -1, motion: 'out', galvoHint: '?' },
+          },
+          options,
+          correctIndex: options.indexOf(correct),
+          explanation: '交換磁極與反轉運動方向各自會使感應電流反向一次，兩者同時反轉後偏轉方向與原本相同。',
+          verifyHint: '前往 08 電磁感應交換磁極並改為移出線圈觀察驗證。',
+        };
+      }
+    }
+
+    case '08_induction_factors': {
+      const preset = INDUCTION_COMPARISONS[s % INDUCTION_COMPARISONS.length];
+      const leftP = evaluateComparePeak(preset.left);
+      const rightP = evaluateComparePeak(preset.right);
+      const rightBigger = rightP.peakCurrent > leftP.peakCurrent;
+      const correct = rightBigger ? '乙組檢流計的最大偏轉幅度較大' : '甲組檢流計的最大偏轉幅度較大';
+      const options = [
+        '乙組檢流計的最大偏轉幅度較大',
+        '甲組檢流計的最大偏轉幅度較大',
+        '甲、乙兩組檢流計偏轉幅度完全相等',
+        '兩組皆不會產生感應電流',
+      ];
+      return {
+        id: `q08c_${s}`,
+        category,
+        unitId: '08',
+        unitLabel: '08 電磁感應',
+        difficulty: '基礎',
+        prompt: `進行電磁感應控制變因實驗（${preset.title}）：甲組為「${preset.left.label}」、乙組為「${preset.right.label}」（${preset.controlledNote}）。下列敘述何者正確？`,
+        diagram: {
+          type: 'induction_compare',
+          data: {
+            leftLabel: preset.left.label,
+            rightLabel: preset.right.label,
+            title: preset.title,
+          },
+        },
+        options,
+        correctIndex: options.indexOf(correct),
+        explanation: `其他條件相同時，加快相對移動速度、增加同長度內的線圈匝數或使用較強磁鐵，皆可增大感應電流。`,
+        verifyHint: '前往 08 電磁感應切換至「B. 比較」並排觀察兩組檢流計偏轉。',
+      };
+    }
+
+    case '08_induction_relative': {
+      const base = { ...DEFAULT_INDUCTION_LAB_STATE, magnetX: -1.4, coilX: 0 };
+      const moveMag = computeInductionFromVelocity(base, 2.5, 0);
+      const moveCoil = computeInductionFromVelocity(base, 0, -2.5);
+      const equal = Math.abs(moveMag.inducedCurrent - moveCoil.inducedCurrent) < 1e-4;
+      const correct = equal
+        ? '會產生與「磁鐵靠近線圈」相同方向的感應電流'
+        : '不會產生任何感應電流';
+      const options = [
+        '會產生與「磁鐵靠近線圈」相同方向的感應電流',
+        '線圈移動不會產生感應電流，必須移動磁鐵才行',
+        '會產生與「磁鐵靠近線圈」相反方向的感應電流',
+        '只有同時移動磁鐵與線圈才會產生電流',
+      ];
+      return {
+        id: `q08r_${s}`,
+        category,
+        unitId: '08',
+        unitLabel: '08 電磁感應',
+        difficulty: '會考圖形',
+        prompt: `將棒形磁鐵固定不動，改用手推動螺線管向左靠近磁鐵（兩者距離縮短）。此時檢流計會出現何種現象？`,
+        diagram: {
+          type: 'induction_lab',
+          data: { polarity: 1, motion: 'coil_in', galvoHint: '?' },
+        },
+        options,
+        correctIndex: options.indexOf(correct),
+        explanation: '電磁感應取決於磁鐵與線圈間的相對運動，固定磁鐵而移動線圈靠近，同樣使穿過線圈的磁場增強而產生相同方向的感應電流。',
+        verifyHint: '前往 08 電磁感應切換至「拖曳線圈」並向左靠近磁鐵驗證。',
+      };
+    }
+
+    case '08_motor_vs_generator': {
+      const variant = s % 2;
+      if (variant === 0) {
+        const options = [
+          '發電機將機械能轉換成電能；電動機將電能轉換成機械能',
+          '發電機與電動機皆是將電能轉換成機械能',
+          '發電機將電能轉換成機械能；電動機將機械能轉換成電能',
+          '發電機不需要磁鐵即可將熱能直接轉成電能',
+        ];
+        return {
+          id: `q08g_${s}`,
+          category,
+          unitId: '08',
+          unitLabel: '08 電磁感應',
+          difficulty: '基礎',
+          prompt: `關於「發電機」與「電動機（馬達）」的能量轉換比較，下列何者正確？`,
+          diagram: {
+            type: 'generator_vs_motor',
+            data: { focus: 'energy' },
+          },
+          options,
+          correctIndex: 0,
+          explanation: '發電機藉由外力轉動線圈（輸入機械能）產生感應電流（電能）；電動機則是通入電流（電能）產生磁力轉動（機械能）。',
+          verifyHint: '前往 08 電磁感應 →「C. 發電機」點選「馬達比較」檢視對照圖。',
+        };
+      } else {
+        const options = [
+          '使用兩個完整集電環，輸出方向隨線圈轉動交替變化的交流電',
+          '使用電池直接供電，使線圈產生轉動',
+          '當轉軸停止轉動時，仍會持續輸出穩定的直流電',
+          '將永久磁鐵移除後，轉動線圈即可輸出更大電流',
+        ];
+        return {
+          id: `q08g_${s}`,
+          category,
+          unitId: '08',
+          unitLabel: '08 電磁感應',
+          difficulty: '會考圖形',
+          prompt: `關於「簡易交流發電機」的構造與輸出特性，下列敘述何者正確？`,
+          diagram: {
+            type: 'generator_vs_motor',
+            data: { focus: 'rings' },
+          },
+          options,
+          correctIndex: 0,
+          explanation: '簡易交流發電機使用兩個完整集電環連接電刷，隨線圈旋轉輸出方向週期性交替變化的感應電流；停止轉動即不再產生感應電流。',
+          verifyHint: '前往 08 電磁感應 →「C. 發電機」觀察雙集電環與感應電流波形。',
+        };
+      }
+    }
+
+    case '08_induction_apps': {
+      const options = [
+        '水力／風力發電機與手搖發電手電筒',
+        '利用電熱絲發熱的傳統烤麵包機',
+        '純粹依靠電池化學反應供電的乾電池',
+        '利用靜電吸附灰塵的除塵撢',
+      ];
+      return {
+        id: `q08a_${s}`,
+        category,
+        unitId: '08',
+        unitLabel: '08 電磁感應',
+        difficulty: '基礎',
+        prompt: `下列哪一項生活科技或設備的主要工作原理是應用「電磁感應」現象？`,
+        diagram: {
+          type: 'generator_vs_motor',
+          data: { focus: 'apps' },
+        },
+        options,
+        correctIndex: 0,
+        explanation: '水力／風力發電機、手搖發電手電筒與動圈式麥克風等，都是利用線圈與磁場的相對變化產生感應電流。',
+        verifyHint: '前往 08 電磁感應探索磁場變化如何將機械運動轉換成電能。',
+      };
+    }
   }
 }
 
@@ -605,10 +896,17 @@ export const ALL_QUIZ_CATEGORIES: QuizCategory[] = [
   '06_palm_dir',
   '06_palm_reverse',
   '07_motor',
+  '08_induction_move',
+  '08_induction_static',
+  '08_induction_flip',
+  '08_induction_factors',
+  '08_induction_relative',
+  '08_motor_vs_generator',
+  '08_induction_apps',
 ];
 
 export function generateQuizBatch(
-  unitFilter: Exclude<UnitId, '08'> | 'all',
+  unitFilter: Exclude<UnitId, '09'> | 'all',
   count: number,
   seedOffset = 0
 ): QuizQuestion[] {

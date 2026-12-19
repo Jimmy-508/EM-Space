@@ -7,23 +7,23 @@ import { UnitCommonProps } from '../types/app';
 
 const OPT_LABELS = ['A', 'B', 'C', 'D'];
 
-export const Unit08Quiz: React.FC<UnitCommonProps> = ({
+export const Unit09Quiz: React.FC<UnitCommonProps> = ({
   resetSignal,
   onNavigateUnit,
 }) => {
-  const [filterUnit, setFilterUnit] = useState<Exclude<UnitId, '08'> | 'all'>('all');
+  const [filterUnit, setFilterUnit] = useState<Exclude<UnitId, '09'> | 'all'>('all');
   const [seedOffset, setSeedOffset] = useState(0);
   const [questions, setQuestions] = useState<QuizQuestion[]>(() =>
-    generateQuizBatch('all', 10, 0)
+    generateQuizBatch('all', 12, 0)
   );
   const [index, setIndex] = useState(0);
   const [selected, setSelected] = useState<number | null>(null);
   const [stats, setStats] = useState({ correct: 0, wrong: 0 });
 
-  const startBatch = (unit: Exclude<UnitId, '08'> | 'all', nextSeed: number) => {
+  const startBatch = (unit: Exclude<UnitId, '09'> | 'all', nextSeed: number) => {
     setFilterUnit(unit);
     setSeedOffset(nextSeed);
-    setQuestions(generateQuizBatch(unit, unit === 'all' ? 10 : 6, nextSeed));
+    setQuestions(generateQuizBatch(unit, unit === 'all' ? 12 : 7, nextSeed));
     setIndex(0);
     setSelected(null);
   };
@@ -73,19 +73,19 @@ export const Unit08Quiz: React.FC<UnitCommonProps> = ({
             >
               隨機綜合挑戰
             </button>
-            {UNITS.filter((u) => u.id !== '08').map((u) => (
+            {UNITS.filter((u) => u.id !== '09').map((u) => (
               <button
                 key={u.id}
                 type="button"
                 className={`em-cam-btn ${filterUnit === u.id ? 'is-active' : ''}`}
-                onClick={() => startBatch(u.id as Exclude<UnitId, '08'>, seedOffset + 2)}
+                onClick={() => startBatch(u.id as Exclude<UnitId, '09'>, seedOffset + 2)}
               >
                 {u.id} {u.shortTitle}
               </button>
             ))}
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <span className="em-legend-chip em-chip-f">答對 {stats.correct}</span>
             <span className="em-legend-chip em-chip-n">答錯 {stats.wrong}</span>
             <span className="em-legend-chip em-chip-b">正確率 {accuracy}%</span>

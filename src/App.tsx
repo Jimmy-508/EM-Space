@@ -10,7 +10,8 @@ import { Unit04Solenoid } from './units/Unit04Solenoid';
 import { Unit05Electromagnet } from './units/Unit05Electromagnet';
 import { Unit06RightHandPalm } from './units/Unit06RightHandPalm';
 import { Unit07DCMotor } from './units/Unit07DCMotor';
-import { Unit08Quiz } from './units/Unit08Quiz';
+import { Unit08Induction } from './units/Unit08Induction';
+import { Unit09Quiz } from './units/Unit09Quiz';
 
 const STORAGE_THEME = 'em-space-theme';
 const STORAGE_FONT = 'em-space-font';
@@ -162,7 +163,8 @@ export const App: React.FC = () => {
         {activeUnit === '05' && <Unit05Electromagnet {...commonProps} />}
         {activeUnit === '06' && <Unit06RightHandPalm {...commonProps} />}
         {activeUnit === '07' && <Unit07DCMotor {...commonProps} />}
-        {activeUnit === '08' && <Unit08Quiz {...commonProps} />}
+        {activeUnit === '08' && <Unit08Induction {...commonProps} />}
+        {activeUnit === '09' && <Unit09Quiz {...commonProps} />}
       </main>
 
       <ConceptDrawer unit={currentUnitMeta} />

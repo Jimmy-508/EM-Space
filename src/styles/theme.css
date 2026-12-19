@@ -237,8 +237,8 @@ select {
 .em-tab {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 11px;
+  gap: 5px;
+  padding: 5px 9px;
   min-height: 34px;
   border-radius: var(--radius-sm);
   border: 1px solid transparent;
@@ -247,6 +247,7 @@ select {
   cursor: pointer;
   white-space: nowrap;
   font-weight: 600;
+  font-size: calc(13.5px * var(--font-scale));
   flex-shrink: 0;
   transition: background-color 0.15s, color 0.15s, border-color 0.15s;
 }

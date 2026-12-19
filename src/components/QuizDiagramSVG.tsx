@@ -322,5 +322,99 @@ export const QuizDiagramSVG: React.FC<QuizDiagramSVGProps> = ({ diagram }) => {
         </svg>
       );
     }
+
+    case 'induction_lab': {
+      const polarity = (data.polarity as 1 | -1) ?? 1;
+      const motion = (data.motion as string) ?? 'in';
+      const isStaticIn = motion === 'static_in';
+      const magX = isStaticIn ? 196 : 82;
+      return (
+        <svg viewBox="0 0 320 220">
+          {/* Coil */}
+          <rect x={156} y={48} width={96} height={58} rx={7} fill="var(--bg-elevated)" stroke="var(--border-strong)" strokeWidth={2} />
+          {/* Bar Magnet */}
+          <g transform={`translate(${magX},77)`}>
+            <rect x={polarity === 1 ? 0 : -46} y={-16} width={46} height={32} rx={3} fill={PHYSICS_COLORS.poleN} />
+            <rect x={polarity === 1 ? -46 : 0} y={-16} width={46} height={32} rx={3} fill={PHYSICS_COLORS.poleS} />
+            <text x={polarity === 1 ? 23 : -23} y={6} textAnchor="middle" fill="#fff" fontWeight={800} fontSize={15}>N</text>
+            <text x={polarity === 1 ? -23 : 23} y={6} textAnchor="middle" fill="#fff" fontWeight={800} fontSize={15}>S</text>
+          </g>
+          {/* Coil front windings */}
+          {[168, 184, 200, 216, 232, 244].map((x) => (
+            <line key={x} x1={x} y1={44} x2={x} y2={110} stroke={PHYSICS_COLORS.copper} strokeWidth={4} strokeLinecap="round" />
+          ))}
+          {/* Motion Arrow */}
+          {motion === 'in' && (
+            <g>
+              <line x1={52} y1={32} x2={116} y2={32} stroke={PHYSICS_COLORS.force} strokeWidth={3.5} />
+              <polygon points="8,0 -5,-5 -5,5" fill={PHYSICS_COLORS.force} transform="translate(118,32)" />
+              <text x={85} y={22} textAnchor="middle" fill={PHYSICS_COLORS.force} fontSize={12} fontWeight={700}>磁鐵移入</text>
+            </g>
+          )}
+          {motion === 'out' && (
+            <g>
+              <line x1={118} y1={32} x2={54} y2={32} stroke={PHYSICS_COLORS.force} strokeWidth={3.5} />
+              <polygon points="8,0 -5,-5 -5,5" fill={PHYSICS_COLORS.force} transform="translate(52,32) rotate(180)" />
+              <text x={85} y={22} textAnchor="middle" fill={PHYSICS_COLORS.force} fontSize={12} fontWeight={700}>磁鐵抽出</text>
+            </g>
+          )}
+          {motion === 'coil_in' && (
+            <g>
+              <line x1={238} y1={30} x2={172} y2={30} stroke={PHYSICS_COLORS.force} strokeWidth={3.5} />
+              <polygon points="8,0 -5,-5 -5,5" fill={PHYSICS_COLORS.force} transform="translate(170,30) rotate(180)" />
+              <text x={204} y={20} textAnchor="middle" fill={PHYSICS_COLORS.force} fontSize={12} fontWeight={700}>線圈向左靠近</text>
+            </g>
+          )}
+          {motion === 'static_in' && (
+            <text x={204} y={26} textAnchor="middle" fill="#fbbf24" fontSize={12} fontWeight={700}>磁鐵靜止於線圈內（v = 0）</text>
+          )}
+          {/* Wires + Galvanometer */}
+          <path d="M 168 110 L 168 166 L 176 166 M 244 110 L 244 166 L 236 166" fill="none" stroke={PHYSICS_COLORS.copper} strokeWidth={2.5} />
+          <rect x={164} y={136} width={84} height={62} rx={7} fill="var(--bg-surface)" stroke="var(--border-strong)" strokeWidth={2} />
+          <text x={206} y={154} textAnchor="middle" fill="var(--text-secondary)" fontSize={11} fontWeight={700}>檢流計 G</text>
+          <text x={206} y={182} textAnchor="middle" fill="#fbbf24" fontSize={18} fontWeight={800}>?</text>
+        </svg>
+      );
+    }
+
+    case 'induction_compare': {
+      const leftLabel = String(data.leftLabel ?? '甲組');
+      const rightLabel = String(data.rightLabel ?? '乙組');
+      const title = String(data.title ?? '控制變因比較');
+      return (
+        <svg viewBox="0 0 320 200">
+          <text x={160} y={26} textAnchor="middle" fill="var(--text-primary)" fontWeight={800} fontSize={14}>{title}</text>
+          <rect x={14} y={42} width={138} height={138} rx={8} fill="var(--bg-elevated)" stroke="var(--border-strong)" />
+          <text x={83} y={70} textAnchor="middle" fill="var(--text-primary)" fontWeight={800} fontSize={14}>甲組</text>
+          <text x={83} y={106} textAnchor="middle" fill={PHYSICS_COLORS.current} fontSize={12} fontWeight={700}>{leftLabel}</text>
+          <text x={83} y={148} textAnchor="middle" fill="var(--text-secondary)" fontSize={12}>檢流計偏轉？</text>
+
+          <rect x={168} y={42} width={138} height={138} rx={8} fill="var(--bg-elevated)" stroke="var(--border-strong)" />
+          <text x={237} y={70} textAnchor="middle" fill="var(--text-primary)" fontWeight={800} fontSize={14}>乙組</text>
+          <text x={237} y={106} textAnchor="middle" fill={PHYSICS_COLORS.field} fontSize={12} fontWeight={700}>{rightLabel}</text>
+          <text x={237} y={148} textAnchor="middle" fill="var(--text-secondary)" fontSize={12}>檢流計偏轉？</text>
+        </svg>
+      );
+    }
+
+    case 'generator_vs_motor': {
+      return (
+        <svg viewBox="0 0 320 200">
+          <rect x={14} y={26} width={138} height={148} rx={8} fill="var(--bg-elevated)" stroke="var(--border-strong)" />
+          <text x={83} y={54} textAnchor="middle" fill={PHYSICS_COLORS.force} fontWeight={800} fontSize={14}>直流電動機</text>
+          <text x={83} y={84} textAnchor="middle" fill="var(--text-primary)" fontSize={12}>接電池（電能）</text>
+          <text x={83} y={108} textAnchor="middle" fill="var(--text-secondary)" fontSize={13}>↓</text>
+          <text x={83} y={132} textAnchor="middle" fill="var(--text-primary)" fontSize={12}>線圈轉動</text>
+          <text x={83} y={158} textAnchor="middle" fill="var(--text-muted)" fontSize={11}>半圓形分裂環</text>
+
+          <rect x={168} y={26} width={138} height={148} rx={8} fill="var(--bg-elevated)" stroke="var(--border-strong)" />
+          <text x={237} y={54} textAnchor="middle" fill={PHYSICS_COLORS.current} fontWeight={800} fontSize={14}>交流發電機</text>
+          <text x={237} y={84} textAnchor="middle" fill="var(--text-primary)" fontSize={12}>轉動轉軸（機械）</text>
+          <text x={237} y={108} textAnchor="middle" fill="var(--text-secondary)" fontSize={13}>↓</text>
+          <text x={237} y={132} textAnchor="middle" fill="var(--text-primary)" fontSize={12}>感應電流輸出</text>
+          <text x={237} y={158} textAnchor="middle" fill="var(--text-muted)" fontSize={11}>兩個完整集電環</text>
+        </svg>
+      );
+    }
   }
 };

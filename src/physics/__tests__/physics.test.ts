@@ -12,6 +12,14 @@ import {
   solveUniquePerpendicularThird,
 } from '../rightHandPalm';
 import { evaluateDCMotor, stepDCMotor, DEFAULT_DC_MOTOR_STATE } from '../dcMotor';
+import {
+  computeInductionFromStep,
+  computeInductionFromVelocity,
+  DEFAULT_INDUCTION_LAB_STATE,
+  evaluateACGenerator,
+  evaluateComparePeak,
+  INDUCTION_COMPARISONS,
+} from '../induction';
 import { ALL_QUIZ_CATEGORIES, generateQuestion } from '../quizGenerator';
 import { CARDINAL_VECTORS, cross, dot, length, normalize } from '../vec3';
 import { orientRightHandGrip, orientRightHandOpenPalm } from '../../three/rightHand';
@@ -325,5 +333,64 @@ describe('EM-Space Physics Engine Acceptance Verification', () => {
       expect(wFingers.dot(new THREE.Vector3(vB.x, vB.y, vB.z))).toBeCloseTo(1, 5);
       expect(wPalm.dot(new THREE.Vector3(vF.x, vF.y, vF.z))).toBeCloseTo(1, 5);
     }
+  });
+
+  it('08 Electromagnetic Induction: flux-rate induced current, static=0, reversal, relative motion, open circuit, comparisons, and AC generator', () => {
+    const baseState = { ...DEFAULT_INDUCTION_LAB_STATE, magnetX: -1.4, coilX: 0 };
+
+    // 1. Approaching coil (+v) vs pulling away (-v) produce opposite induced currents
+    const approach = computeInductionFromVelocity(baseState, 2.5, 0);
+    const retreat = computeInductionFromVelocity(baseState, -2.5, 0);
+    expect(Math.abs(approach.inducedCurrent)).toBeGreaterThan(10);
+    expect(approach.inducedCurrent * retreat.inducedCurrent).toBeLessThan(0);
+    expect(approach.inducedCurrent).toBeCloseTo(-retreat.inducedCurrent, 5);
+
+    // 2. Stationary magnet (inside or outside coil) produces strictly zero induced current
+    const stillOut = computeInductionFromVelocity(baseState, 0, 0);
+    const stillIn = computeInductionFromVelocity({ ...baseState, magnetX: 0 }, 0, 0);
+    expect(stillOut.inducedCurrent).toBe(0);
+    expect(stillIn.inducedCurrent).toBe(0);
+
+    // 3. Swapping N/S poles flips induced current direction for same motion
+    const swappedPole = computeInductionFromVelocity({ ...baseState, magnetPolarity: -1 }, 2.5, 0);
+    expect(swappedPole.inducedCurrent).toBeCloseTo(-approach.inducedCurrent, 5);
+
+    // 4. Relative motion equivalence: moving coil left at -2.5 matches moving magnet right at +2.5
+    const coilMoves = computeInductionFromVelocity(baseState, 0, -2.5);
+    expect(coilMoves.inducedCurrent).toBeCloseTo(approach.inducedCurrent, 5);
+
+    // 5. Open circuit => zero induced current even while moving
+    const openCircuit = computeInductionFromVelocity({ ...baseState, switchClosed: false }, 3.5, 0);
+    expect(openCircuit.inducedCurrent).toBe(0);
+
+    // 6. Finite drag step produces live response proportional to speed
+    const slowStep = computeInductionFromStep({ magnetX: -1.5, coilX: 0 }, { ...baseState, magnetX: -1.4 }, 0.1);
+    const fastStep = computeInductionFromStep({ magnetX: -1.7, coilX: 0 }, { ...baseState, magnetX: -1.4 }, 0.1);
+    expect(Math.abs(fastStep.inducedCurrent)).toBeGreaterThan(Math.abs(slowStep.inducedCurrent));
+
+    // 7. Controlled-variable comparisons (speed, turns, magnet strength)
+    for (const preset of INDUCTION_COMPARISONS) {
+      const leftPeak = evaluateComparePeak(preset.left);
+      const rightPeak = evaluateComparePeak(preset.right);
+      expect(rightPeak.peakCurrent).toBeGreaterThan(leftPeak.peakCurrent);
+    }
+
+    // 8. AC Generator synchronization
+    const genStopped = evaluateACGenerator(0, 0);
+    expect(genStopped.inducedCurrent).toBe(0);
+
+    const gen0 = evaluateACGenerator(0, 70);
+    const gen90 = evaluateACGenerator(90, 70);
+    const gen180 = evaluateACGenerator(180, 70);
+    const gen270 = evaluateACGenerator(270, 70);
+    const gen0Rev = evaluateACGenerator(0, -70);
+    const gen0Fast = evaluateACGenerator(0, 112);
+
+    expect(gen0.inducedCurrent).toBeGreaterThan(40);
+    expect(gen90.inducedCurrent).toBe(0);
+    expect(gen180.inducedCurrent).toBeCloseTo(-gen0.inducedCurrent, 4);
+    expect(gen270.inducedCurrent).toBe(0);
+    expect(gen0Rev.inducedCurrent).toBeCloseTo(-gen0.inducedCurrent, 4);
+    expect(gen0Fast.inducedCurrent).toBeGreaterThan(gen0.inducedCurrent);
   });
 });
