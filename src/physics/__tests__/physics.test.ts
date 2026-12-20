@@ -496,5 +496,48 @@ describe('EM-Space Physics Engine Acceptance Verification', () => {
         expect(curlTanWorld.dot(expectedB)).toBeCloseTo(1, 5);
       }
     }
+
+    // 4. Verify all 4 world-space preset postures (placement × currentDir):
+    //    - below => palm/wrist strictly above wire (+Y), fingers wrap underneath toward B_below
+    //    - above => palm/wrist strictly below wire (-Y), fingers wrap over top toward B_above
+    const localWristDir = new THREE.Vector3(0.392, 0, 0.920).normalize();
+    const presetCases = [
+      { placement: 'below' as const, currentDir: 'N_TO_S' as const, expectedPalmY: 1, expectedFingerX: 1, expectedFingerY: -1, expectedDeflSign: 1 },
+      { placement: 'below' as const, currentDir: 'S_TO_N' as const, expectedPalmY: 1, expectedFingerX: -1, expectedFingerY: -1, expectedDeflSign: -1 },
+      { placement: 'above' as const, currentDir: 'S_TO_N' as const, expectedPalmY: -1, expectedFingerX: 1, expectedFingerY: 1, expectedDeflSign: 1 },
+      { placement: 'above' as const, currentDir: 'N_TO_S' as const, expectedPalmY: -1, expectedFingerX: -1, expectedFingerY: 1, expectedDeflSign: -1 },
+    ];
+
+    for (const pc of presetCases) {
+      const thumbZ = pc.currentDir === 'S_TO_N' ? -1 : 1;
+      const bBelowX = pc.currentDir === 'N_TO_S' ? 1 : -1;
+      const baseFrontHint = { x: 0.92 * bBelowX, y: -0.392, z: 0 };
+      const rollRad = pc.placement === 'above' ? Math.PI : 0;
+
+      const pivot = new THREE.Group();
+      pivot.rotation.z = rollRad;
+      const hand = new THREE.Group();
+      orientRightHandGrip(hand, { x: 0, y: 0, z: thumbZ }, baseFrontHint);
+      pivot.add(hand);
+      pivot.updateMatrixWorld(true);
+
+      const rotMat = new THREE.Matrix4().extractRotation(hand.matrixWorld);
+      expect(rotMat.determinant()).toBeCloseTo(1, 5);
+
+      const palmWorld = localWristDir.clone().applyMatrix4(rotMat).normalize();
+      expect(palmWorld.y).toBeCloseTo(pc.expectedPalmY, 2);
+
+      const frontFingersWorld = new THREE.Vector3(-1, 0, 0).applyMatrix4(rotMat).normalize();
+      expect(Math.sign(frontFingersWorld.x)).toBe(pc.expectedFingerX);
+      expect(Math.sign(frontFingersWorld.y)).toBe(pc.expectedFingerY);
+
+      const phys = computeOersted({
+        ...DEFAULT_OERSTED_STATE,
+        switchClosed: true,
+        placement: pc.placement,
+        currentDir: pc.currentDir,
+      });
+      expect(Math.sign(phys.deflectionFromNorthDeg)).toBe(pc.expectedDeflSign);
+    }
   });
 });

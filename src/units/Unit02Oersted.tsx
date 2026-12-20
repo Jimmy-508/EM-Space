@@ -46,6 +46,32 @@ export function getOerstedHandAnchorZ(currentDir: OerstedState['currentDir']): n
     : OERSTED_HAND_ZONE_CENTER_Z - OERSTED_HAND_AXIAL_MID_OFFSET;
 }
 
+/**
+ * Base front-face direction (local -X of right-grip-wire.glb) for the `below` compass placement
+ * so that the hand's wrist/palm (`u_wrist ≈ (+0.392, 0, +0.920)`) sits strictly ABOVE the wire (+Y)
+ * and the four curled fingers wrap UNDER the wire toward the exact compass magnetic field direction.
+ * Rotating `handPivot.rotation.z` by π flips cleanly to the `above` preset (palm strictly -Y,
+ * fingers wrapping OVER the wire toward B_above).
+ */
+export function getOerstedBaseFrontHint(currentDir: OerstedState['currentDir']): {
+  x: number;
+  y: number;
+  z: number;
+} {
+  // For placement='below': r_compass = (0,-1,0); B_below = I × r_compass = (+1,0,0) for N_TO_S, (-1,0,0) for S_TO_N
+  const bBelowX = currentDir === 'N_TO_S' ? 1 : -1;
+  return { x: 0.92 * bBelowX, y: -0.392, z: 0 };
+}
+
+/**
+ * Preset wire-axis roll angle (radians) around world +Z for the Oersted right-hand grip:
+ * - placement === 'below' => 0 (palm above wire +Y, four fingers wrap underneath toward B_below)
+ * - placement === 'above' => π (palm below wire -Y, four fingers wrap over top toward B_above)
+ */
+export function getOerstedPresetRollRad(placement: OerstedState['placement']): number {
+  return placement === 'above' ? Math.PI : 0;
+}
+
 export const Unit02Oersted: React.FC<UnitCommonProps> = ({
   theme,
   paused,
@@ -82,7 +108,10 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
     setState(DEFAULT_OERSTED_STATE);
     setShowField(true);
     setShowRightHand(false);
-    handRollAngleRef.current = 0;
+    const defaultRoll = getOerstedPresetRollRad(DEFAULT_OERSTED_STATE.placement);
+    handRollAngleRef.current = defaultRoll;
+    targetHandRollRef.current = defaultRoll;
+    isAutoRotatingHandRef.current = false;
     setCamKey('iso');
     setCamTrigger((t) => t + 1);
   }, [resetSignal]);
@@ -94,9 +123,41 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
   const needleRef = useRef<THREE.Group | null>(null);
   const handPivotRef = useRef<THREE.Group | null>(null);
   const handHitTargetsRef = useRef<THREE.Object3D[]>([]);
-  const handRollAngleRef = useRef<number>(0);
+  const handRollAngleRef = useRef<number>(getOerstedPresetRollRad(DEFAULT_OERSTED_STATE.placement));
+  const targetHandRollRef = useRef<number>(getOerstedPresetRollRad(DEFAULT_OERSTED_STATE.placement));
+  const isAutoRotatingHandRef = useRef<boolean>(false);
+  const prevShowRightHandRef = useRef<boolean>(false);
   const showRightHandRef = useRef<boolean>(showRightHand);
   showRightHandRef.current = showRightHand;
+  const pausedRef = useRef<boolean>(paused);
+  pausedRef.current = paused;
+
+  // Automatically align right-hand preset angle ONLY when:
+  // 1) Turning right-hand model ON (snap immediately to preset),
+  // 2) Switching compass placement (below <-> above) or reversing currentDir (smooth short roll animation).
+  // Adjusting currentAmp, distanceCm, camera orbit, pause, or toggles NEVER overrides the user's manual roll angle.
+  useEffect(() => {
+    const presetRoll = getOerstedPresetRollRad(state.placement);
+    const wasShowing = prevShowRightHandRef.current;
+    prevShowRightHandRef.current = showRightHand;
+
+    if (!showRightHand) {
+      isAutoRotatingHandRef.current = false;
+      return;
+    }
+
+    if (!wasShowing || pausedRef.current) {
+      handRollAngleRef.current = presetRoll;
+      targetHandRollRef.current = presetRoll;
+      isAutoRotatingHandRef.current = false;
+      if (handPivotRef.current) {
+        handPivotRef.current.rotation.z = presetRoll;
+      }
+    } else {
+      targetHandRollRef.current = presetRoll;
+      isAutoRotatingHandRef.current = true;
+    }
+  }, [showRightHand, state.placement, state.currentDir]);
   const targetNeedleYawRef = useRef<number>(Math.PI / 2);
   const currentNeedleYawRef = useRef<number>(Math.PI / 2);
   const pulsesRef = useRef<THREE.Mesh[]>([]);
@@ -341,8 +402,10 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
           state.currentDir === 'S_TO_N'
             ? { x: 0, y: 0, z: -1 }
             : { x: 0, y: 0, z: 1 };
-        // Strict right-handed orientation (det = +1, zero mirroring): +Y thumb aligns with I, -X curls face up-east initially
-        orientRightHandGrip(hand, thumbDir, { x: 0.35, y: 0.94, z: 0 });
+        // Strict right-handed orientation (det = +1, zero mirroring):
+        // Base pose (roll=0) places wrist/palm strictly ABOVE wire (+Y) with fingers curling underneath toward B_below;
+        // roll=π places wrist/palm strictly BELOW wire (-Y) with fingers curling over top toward B_above.
+        orientRightHandGrip(hand, thumbDir, getOerstedBaseFrontHint(state.currentDir));
 
         // Pivot strictly centered on the straight wire center axis (0, 0, anchorZ)
         const pivot = new THREE.Group();
@@ -493,6 +556,7 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
 
               draggingHand = true;
               dragPointerId = e.pointerId;
+              isAutoRotatingHandRef.current = false;
               controls.enabled = false;
               dom.style.cursor = 'grabbing';
               try {
@@ -631,6 +695,19 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
                   while (diff < -Math.PI) diff += Math.PI * 2;
                   currentNeedleYawRef.current += diff * Math.min(1, dt * 8.5);
                   needleRef.current.rotation.y = currentNeedleYawRef.current;
+                }
+                // Smoothly animate hand roll toward world-space preset posture when triggered by toggle/placement/current flip
+                if (isAutoRotatingHandRef.current && handPivotRef.current) {
+                  let diff = targetHandRollRef.current - handRollAngleRef.current;
+                  while (diff > Math.PI) diff -= Math.PI * 2;
+                  while (diff < -Math.PI) diff += Math.PI * 2;
+                  if (Math.abs(diff) < 0.003) {
+                    handRollAngleRef.current = targetHandRollRef.current;
+                    isAutoRotatingHandRef.current = false;
+                  } else {
+                    handRollAngleRef.current += diff * Math.min(1, dt * 11);
+                  }
+                  handPivotRef.current.rotation.z = handRollAngleRef.current;
                 }
                 // Animate current charge pulses along wire
                 if (pulseActiveRef.current) {
