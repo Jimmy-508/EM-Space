@@ -23,7 +23,12 @@ import {
 import { ALL_QUIZ_CATEGORIES, generateQuestion } from '../quizGenerator';
 import { CARDINAL_VECTORS, cross, dot, length, normalize } from '../vec3';
 import { orientRightHandGrip, orientRightHandOpenPalm } from '../../three/rightHand';
-import { getOerstedBaseFrontHint, getOerstedPresetRollRad } from '../../units/Unit02Oersted';
+import { createBattery3D } from '../../three/primitives';
+import {
+  getOerstedBaseFrontHint,
+  getOerstedBatteryPolarity,
+  getOerstedPresetRollRad,
+} from '../../units/Unit02Oersted';
 
 describe('EM-Space Physics Engine Acceptance Verification', () => {
   it('01 Bar Magnet: external field N->S, internal field S->N, closed loops', () => {
@@ -498,18 +503,36 @@ describe('EM-Space Physics Engine Acceptance Verification', () => {
       }
     }
 
-    // 4. Verify exact 4-state preset roll angle mapping against the existing 0° model basis:
-    //    below + S_TO_N => 180°, above + S_TO_N => 0°, below + N_TO_S => 0°, above + N_TO_S => 180°
+    // 4. Verify exact 4-state preset roll angle mapping against the existing 0° model basis
+    //    AND verify 3D battery '+' / '−' terminal world-space positions match conventional current:
+    //    below + S_TO_N => 210° (+ South), above + S_TO_N => 30° (+ South),
+    //    below + N_TO_S => 330° (+ North), above + N_TO_S => 150° (+ North)
     const presetCases = [
-      { placement: 'below' as const, currentDir: 'S_TO_N' as const, expectedRollRad: Math.PI, expectedDeflSign: -1 },
-      { placement: 'above' as const, currentDir: 'S_TO_N' as const, expectedRollRad: 0,       expectedDeflSign: 1 },
-      { placement: 'below' as const, currentDir: 'N_TO_S' as const, expectedRollRad: 0,       expectedDeflSign: 1 },
-      { placement: 'above' as const, currentDir: 'N_TO_S' as const, expectedRollRad: Math.PI, expectedDeflSign: -1 },
+      { placement: 'below' as const, currentDir: 'S_TO_N' as const, expectedDeg: 210, expectedPlusSignZ: 1,  expectedDeflSign: -1 },
+      { placement: 'above' as const, currentDir: 'S_TO_N' as const, expectedDeg: 30,  expectedPlusSignZ: 1,  expectedDeflSign: 1 },
+      { placement: 'below' as const, currentDir: 'N_TO_S' as const, expectedDeg: 330, expectedPlusSignZ: -1, expectedDeflSign: 1 },
+      { placement: 'above' as const, currentDir: 'N_TO_S' as const, expectedDeg: 150, expectedPlusSignZ: -1, expectedDeflSign: -1 },
     ];
 
     for (const pc of presetCases) {
       const rollRad = getOerstedPresetRollRad(pc.currentDir, pc.placement);
-      expect(rollRad).toBeCloseTo(pc.expectedRollRad, 6);
+      expect(rollRad).toBeCloseTo(THREE.MathUtils.degToRad(pc.expectedDeg), 6);
+
+      // Verify actual 3D battery '+' and '−' terminal world-space Z positions under rotation.y = +π/2
+      const bat = createBattery3D(getOerstedBatteryPolarity(pc.currentDir), 0.55);
+      bat.rotation.y = Math.PI / 2;
+      bat.updateMatrixWorld(true);
+      const plusAnchor = bat.children.find((c) => c.userData.__emLabel?.text === '+');
+      const minusAnchor = bat.children.find((c) => c.userData.__emLabel?.text === '−');
+      expect(plusAnchor).toBeDefined();
+      expect(minusAnchor).toBeDefined();
+      const plusW = new THREE.Vector3();
+      const minusW = new THREE.Vector3();
+      plusAnchor!.getWorldPosition(plusW);
+      minusAnchor!.getWorldPosition(minusW);
+      // North = -Z, South = +Z => S_TO_N has '+' at South (+Z), N_TO_S has '+' at North (-Z)
+      expect(Math.sign(plusW.z)).toBe(pc.expectedPlusSignZ);
+      expect(Math.sign(minusW.z)).toBe(-pc.expectedPlusSignZ);
 
       const thumbZ = pc.currentDir === 'S_TO_N' ? -1 : 1;
       const baseFrontHint = getOerstedBaseFrontHint(pc.currentDir);

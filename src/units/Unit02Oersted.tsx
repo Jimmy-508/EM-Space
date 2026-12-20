@@ -64,21 +64,37 @@ export function getOerstedBaseFrontHint(currentDir: OerstedState['currentDir']):
 }
 
 /**
+ * Battery polarity argument passed to `createBattery3D(polarity)` with `bat.rotation.y = +Math.PI / 2`:
+ * Under rotation.y = +π/2, local -X maps to world +Z (South) and local +X maps to world -Z (North).
+ * Because createBattery3D places the '+' terminal at local x = -polarity * L:
+ * - S_TO_N => polarity = +1 => '+' at South (+Z), '−' at North (-Z) (conventional I flows + -> S -> N -> −)
+ * - N_TO_S => polarity = -1 => '+' at North (-Z), '−' at South (+Z) (conventional I flows + -> N -> S -> −)
+ */
+export function getOerstedBatteryPolarity(currentDir: OerstedState['currentDir']): 1 | -1 {
+  return currentDir === 'S_TO_N' ? 1 : -1;
+}
+
+/**
  * Preset wire-axis roll angle (radians) around world +Z for the Oersted right-hand grip,
  * using the existing 0° model basis (`getOerstedBaseFrontHint`):
- * - below + S_TO_N => 180° (π)
- * - above + S_TO_N => 0°   (0)
- * - below + N_TO_S => 0°   (0)
- * - above + N_TO_S => 180° (π)
+ * - below + S_TO_N => 210°
+ * - above + S_TO_N => 30°
+ * - below + N_TO_S => 330°
+ * - above + N_TO_S => 150°
  */
 export function getOerstedPresetRollRad(
   currentDir: OerstedState['currentDir'],
   placement: OerstedState['placement']
 ): number {
-  if (currentDir === 'S_TO_N') {
-    return placement === 'below' ? Math.PI : 0;
-  }
-  return placement === 'above' ? Math.PI : 0;
+  const deg =
+    currentDir === 'S_TO_N'
+      ? placement === 'below'
+        ? 210
+        : 30
+      : placement === 'below'
+        ? 330
+        : 150;
+  return THREE.MathUtils.degToRad(deg);
 }
 
 export const Unit02Oersted: React.FC<UnitCommonProps> = ({
@@ -264,8 +280,8 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
     group.add(loopMesh);
 
     // Battery on West rail (-2.6, -1.35, -0.25) rotated along Z
-    // When S_TO_N (current enters +Z end, flows toward -Z): '+' faces +Z!
-    const bat = createBattery3D(state.currentDir === 'S_TO_N' ? -1 : 1, 0.55);
+    // S_TO_N => '+' on South (+Z), '−' on North (-Z); N_TO_S => '+' on North (-Z), '−' on South (+Z)
+    const bat = createBattery3D(getOerstedBatteryPolarity(state.currentDir), 0.55);
     bat.rotation.y = Math.PI / 2;
     bat.position.set(-2.6, -1.35, -0.25);
     group.add(bat);
