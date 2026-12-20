@@ -328,8 +328,13 @@ export const Unit01MagnetField: React.FC<UnitCommonProps> = ({
           ref={svgRef}
           viewBox="0 0 640 440"
           onPointerDown={(e) => {
+            e.preventDefault();
             draggingRef.current = true;
-            (e.currentTarget as SVGSVGElement).setPointerCapture(e.pointerId);
+            try {
+              (e.currentTarget as SVGSVGElement).setPointerCapture(e.pointerId);
+            } catch {
+              // ignore unsupported pointer capture
+            }
             updateCompassFromPointer(e.clientX, e.clientY);
           }}
           onPointerMove={(e) => {
@@ -338,6 +343,11 @@ export const Unit01MagnetField: React.FC<UnitCommonProps> = ({
           onPointerUp={() => {
             draggingRef.current = false;
           }}
+          onPointerCancel={() => {
+            draggingRef.current = false;
+          }}
+          onContextMenu={(e) => e.preventDefault()}
+          onDragStart={(e) => e.preventDefault()}
         >
           {/* Closed 2D magnetic field lines projected onto XZ */}
           {showFieldLines &&

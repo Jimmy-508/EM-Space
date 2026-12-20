@@ -322,8 +322,13 @@ export const Unit03StraightWire: React.FC<UnitCommonProps> = ({
           ref={svgRef}
           viewBox="0 0 460 420"
           onPointerDown={(e) => {
+            e.preventDefault();
             draggingRef.current = true;
-            (e.currentTarget as SVGSVGElement).setPointerCapture(e.pointerId);
+            try {
+              (e.currentTarget as SVGSVGElement).setPointerCapture(e.pointerId);
+            } catch {
+              // ignore unsupported pointer capture
+            }
             handle2DPointer(e.clientX, e.clientY);
           }}
           onPointerMove={(e) => {
@@ -332,6 +337,11 @@ export const Unit03StraightWire: React.FC<UnitCommonProps> = ({
           onPointerUp={() => {
             draggingRef.current = false;
           }}
+          onPointerCancel={() => {
+            draggingRef.current = false;
+          }}
+          onContextMenu={(e) => e.preventDefault()}
+          onDragStart={(e) => e.preventDefault()}
         >
           {/* Concentric magnetic field rings */}
           {showFieldLines &&

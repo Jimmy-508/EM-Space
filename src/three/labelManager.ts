@@ -171,6 +171,12 @@ export class SmartLabelController {
       el.style.top = '0';
       el.style.pointerEvents = 'none';
       el.style.userSelect = 'none';
+      const webkitStyle = el.style as CSSStyleDeclaration & {
+        webkitUserSelect?: string;
+        webkitTouchCallout?: string;
+      };
+      webkitStyle.webkitUserSelect = 'none';
+      webkitStyle.webkitTouchCallout = 'none';
       el.style.whiteSpace = 'nowrap';
       el.style.fontWeight = '700';
       el.style.borderRadius = '6px';

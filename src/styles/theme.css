@@ -334,6 +334,29 @@ select {
   height: 100%;
   min-height: 260px;
   overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-user-drag: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.em-three-viewport,
+.em-three-viewport canvas {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-user-drag: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Temporarily applied ONLY while an active pointer drag started inside a 3D viewport */
+html.em-stage-dragging,
+html.em-stage-dragging * {
+  user-select: none !important;
+  -webkit-user-select: none !important;
+  -webkit-touch-callout: none !important;
 }
 
 .em-label-leader-svg,
@@ -345,6 +368,10 @@ select {
   pointer-events: none;
   overflow: hidden;
   z-index: 6;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-user-drag: none;
 }
 
 .em-smart-label {
@@ -352,6 +379,10 @@ select {
   backdrop-filter: blur(3px);
   line-height: 1.25;
   letter-spacing: 0.01em;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-user-drag: none;
 }
 
 .em-2d-viewport {
@@ -368,6 +399,10 @@ select {
   max-width: 780px;
   max-height: 100%;
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-user-drag: none;
+  -webkit-tap-highlight-color: transparent;
   touch-action: none;
 }
 
@@ -382,6 +417,9 @@ select {
   border: 1px solid var(--color-current);
   font-size: 12px;
   z-index: 15;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 /* Stage Overlays (Legend, Camera Presets, Live Readout) */
@@ -394,6 +432,9 @@ select {
   gap: 5px;
   z-index: 10;
   pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .em-stage-top-left > * {
@@ -409,6 +450,9 @@ select {
   justify-content: flex-end;
   gap: 5px;
   z-index: 10;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .em-stage-bottom-left {
@@ -420,6 +464,16 @@ select {
   gap: 6px;
   z-index: 10;
   max-width: calc(100% - 20px);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.em-waveform-overlay {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-user-drag: none;
 }
 
 .em-legend-chip {
@@ -520,6 +574,9 @@ html[data-theme='light'] .em-status-pill {
   color: #fef3c7;
   font-size: calc(12.5px * var(--font-scale));
   font-weight: 600;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 /* Compact Right Control Rail */
@@ -658,6 +715,9 @@ html[data-theme='light'] .em-status-pill {
   accent-color: var(--accent);
   cursor: pointer;
   height: 22px;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .em-check-grid {

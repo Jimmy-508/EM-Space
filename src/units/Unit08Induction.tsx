@@ -552,8 +552,13 @@ export const Unit08Induction: React.FC<UnitCommonProps> = ({
           ref={svg2DRef}
           viewBox="0 0 600 360"
           onPointerDown={(e) => {
+            e.preventDefault();
             dragging2DRef.current = true;
-            (e.currentTarget as SVGSVGElement).setPointerCapture(e.pointerId);
+            try {
+              (e.currentTarget as SVGSVGElement).setPointerCapture(e.pointerId);
+            } catch {
+              // ignore unsupported pointer capture
+            }
             handle2DPointerMove(e.clientX);
           }}
           onPointerMove={(e) => {
@@ -562,6 +567,11 @@ export const Unit08Induction: React.FC<UnitCommonProps> = ({
           onPointerUp={() => {
             dragging2DRef.current = false;
           }}
+          onPointerCancel={() => {
+            dragging2DRef.current = false;
+          }}
+          onContextMenu={(e) => e.preventDefault()}
+          onDragStart={(e) => e.preventDefault()}
           style={{ cursor: 'ew-resize' }}
         >
           {/* Magnet field lines in 2D */}
@@ -774,6 +784,7 @@ export const Unit08Induction: React.FC<UnitCommonProps> = ({
                       const intersectPt = new THREE.Vector3();
                       const ndc = new THREE.Vector2();
                       let draggingObj: 'magnet' | 'coil' | null = null;
+                      let activeDragPointerId: number | null = null;
                       let dragOffsetX = 0;
                       const dom = renderer.domElement;
 
@@ -795,7 +806,13 @@ export const Unit08Induction: React.FC<UnitCommonProps> = ({
                         const hits = raycaster.intersectObjects(targetGroup.children, true);
                         if (hits.length > 0) {
                           draggingObj = labRef.current.moveTarget;
+                          activeDragPointerId = e.pointerId;
                           controls.enabled = false;
+                          try {
+                            dom.setPointerCapture(e.pointerId);
+                          } catch {
+                            // ignore unsupported pointer capture
+                          }
                           autoMotionRef.current = 'none';
                           setAutoMotion('none');
                           // Align drag plane to camera view vector through y=0 so drag works at any orbit angle!
@@ -819,6 +836,7 @@ export const Unit08Induction: React.FC<UnitCommonProps> = ({
 
                       const onMove = (e: PointerEvent) => {
                         if (!draggingObj) return;
+                        if (activeDragPointerId !== null && e.pointerId !== activeDragPointerId) return;
                         toNDC(e);
                         raycaster.setFromCamera(ndc, camera);
                         if (raycaster.ray.intersectPlane(dragPlane, intersectPt)) {
@@ -831,25 +849,45 @@ export const Unit08Induction: React.FC<UnitCommonProps> = ({
                         }
                       };
 
-                      const onUp = () => {
+                      const endDrag = () => {
                         if (draggingObj) {
+                          if (activeDragPointerId !== null) {
+                            try {
+                              if (dom.hasPointerCapture(activeDragPointerId)) {
+                                dom.releasePointerCapture(activeDragPointerId);
+                              }
+                            } catch {
+                              // ignore
+                            }
+                          }
                           draggingObj = null;
+                          activeDragPointerId = null;
                           controls.enabled = true;
                         }
+                      };
+
+                      const onUp = (e: PointerEvent) => {
+                        if (activeDragPointerId !== null && e.pointerId !== activeDragPointerId) return;
+                        endDrag();
                       };
 
                       dom.addEventListener('pointerdown', onDown, true);
                       window.addEventListener('pointermove', onMove);
                       window.addEventListener('pointerup', onUp);
+                      window.addEventListener('pointercancel', onUp);
+                      window.addEventListener('blur', endDrag);
 
                       return {
                         onFrame: (dt) => {
                           stepLabPhysics(dt);
                         },
                         onCleanup: () => {
+                          endDrag();
                           dom.removeEventListener('pointerdown', onDown, true);
                           window.removeEventListener('pointermove', onMove);
                           window.removeEventListener('pointerup', onUp);
+                          window.removeEventListener('pointercancel', onUp);
+                          window.removeEventListener('blur', endDrag);
                           sceneGroupRef.current = null;
                           magnetAssemblyRef.current = null;
                           coilAssemblyRef.current = null;

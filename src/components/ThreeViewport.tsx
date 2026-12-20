@@ -129,10 +129,22 @@ export const ThreeViewport: React.FC<ThreeViewportProps> = ({
     renderer.setSize(width, height);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.08;
+    renderer.domElement.draggable = false;
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
     renderer.domElement.style.touchAction = 'none';
+    renderer.domElement.style.userSelect = 'none';
+    const canvasWebkitStyle = renderer.domElement.style as CSSStyleDeclaration & {
+      webkitUserSelect?: string;
+      webkitTouchCallout?: string;
+      webkitUserDrag?: string;
+      webkitTapHighlightColor?: string;
+    };
+    canvasWebkitStyle.webkitUserSelect = 'none';
+    canvasWebkitStyle.webkitTouchCallout = 'none';
+    canvasWebkitStyle.webkitUserDrag = 'none';
+    canvasWebkitStyle.webkitTapHighlightColor = 'transparent';
     container.appendChild(renderer.domElement);
 
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -171,7 +183,14 @@ export const ThreeViewport: React.FC<ThreeViewportProps> = ({
     let tapStartX = 0;
     let tapStartY = 0;
     let tapMoved = false;
-    let activePointers = 0;
+    const activePointerIds = new Set<number>();
+    let isStageDragging = false;
+
+    const setStageDragging = (active: boolean) => {
+      if (isStageDragging === active) return;
+      isStageDragging = active;
+      document.documentElement.classList.toggle('em-stage-dragging', active);
+    };
 
     const triggerReset = () => {
       const w = Math.max(100, container.clientWidth);
@@ -189,7 +208,14 @@ export const ThreeViewport: React.FC<ThreeViewportProps> = ({
 
     const domEl = renderer.domElement;
     const onPointerDownDual = (e: PointerEvent) => {
-      activePointers++;
+      activePointerIds.add(e.pointerId);
+      setStageDragging(true);
+      if (e.pointerType === 'mouse') {
+        const sel = window.getSelection();
+        if (sel && !sel.isCollapsed) {
+          sel.removeAllRanges();
+        }
+      }
       if (e.pointerType === 'mouse' && e.buttons === 3) {
         dualPanActive = true;
         lastPanX = e.clientX;
@@ -198,7 +224,7 @@ export const ThreeViewport: React.FC<ThreeViewportProps> = ({
         targetAnimRef.current = null;
         return;
       }
-      if (e.pointerType === 'touch' && activePointers === 1) {
+      if (e.pointerType === 'touch' && activePointerIds.size === 1) {
         tapStartX = e.clientX;
         tapStartY = e.clientY;
         tapMoved = false;
@@ -215,6 +241,15 @@ export const ThreeViewport: React.FC<ThreeViewportProps> = ({
         return;
       }
       if (e.pointerType !== 'mouse') return;
+      if (e.buttons === 0 && isStageDragging) {
+        activePointerIds.clear();
+        setStageDragging(false);
+        if (dualPanActive) {
+          dualPanActive = false;
+          controls.enableRotate = true;
+        }
+        return;
+      }
       if (e.buttons === 3) {
         if (!dualPanActive) {
           dualPanActive = true;
@@ -250,12 +285,15 @@ export const ThreeViewport: React.FC<ThreeViewportProps> = ({
     };
 
     const onPointerUpDual = (e: PointerEvent) => {
-      activePointers = Math.max(0, activePointers - 1);
+      activePointerIds.delete(e.pointerId);
       if (dualPanActive && (e.buttons & 3) !== 3) {
         dualPanActive = false;
         controls.enableRotate = true;
       }
-      if (e.pointerType === 'touch' && !tapMoved && activePointers === 0) {
+      if (activePointerIds.size === 0) {
+        setStageDragging(false);
+      }
+      if (e.pointerType === 'touch' && !tapMoved && activePointerIds.size === 0) {
         const now = performance.now();
         const dist = Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY);
         if (now - lastTapTime < 340 && dist < 34) {
@@ -269,21 +307,57 @@ export const ThreeViewport: React.FC<ThreeViewportProps> = ({
       }
     };
 
+    const onPointerCancelDual = (e: PointerEvent) => {
+      activePointerIds.delete(e.pointerId);
+      tapMoved = true;
+      if (activePointerIds.size === 0) {
+        setStageDragging(false);
+        if (dualPanActive) {
+          dualPanActive = false;
+          controls.enableRotate = true;
+        }
+      }
+    };
+
+    const onWindowBlur = () => {
+      activePointerIds.clear();
+      tapMoved = true;
+      setStageDragging(false);
+      if (dualPanActive) {
+        dualPanActive = false;
+        controls.enableRotate = true;
+      }
+    };
+
     const onDblClick = (e: MouseEvent) => {
       if (e.button === 0) {
+        e.preventDefault();
         triggerReset();
       }
     };
 
-    const onContextMenu = (e: MouseEvent) => {
+    const onPreventNative = (e: Event) => {
       e.preventDefault();
+    };
+
+    const onWindowGuardWhileDragging = (e: Event) => {
+      if (isStageDragging) {
+        e.preventDefault();
+      }
     };
 
     domEl.addEventListener('pointerdown', onPointerDownDual, true);
     window.addEventListener('pointermove', onPointerMoveDual);
     window.addEventListener('pointerup', onPointerUpDual);
+    window.addEventListener('pointercancel', onPointerCancelDual);
+    window.addEventListener('blur', onWindowBlur);
+    window.addEventListener('selectstart', onWindowGuardWhileDragging);
+    window.addEventListener('dragstart', onWindowGuardWhileDragging);
     domEl.addEventListener('dblclick', onDblClick);
-    domEl.addEventListener('contextmenu', onContextMenu);
+    domEl.addEventListener('gesturestart', onPreventNative, { passive: false });
+    container.addEventListener('contextmenu', onPreventNative);
+    container.addEventListener('selectstart', onPreventNative);
+    container.addEventListener('dragstart', onPreventNative);
 
     const onControlStart = () => {
       targetAnimRef.current = null;
@@ -371,8 +445,16 @@ export const ThreeViewport: React.FC<ThreeViewportProps> = ({
       domEl.removeEventListener('pointerdown', onPointerDownDual, true);
       window.removeEventListener('pointermove', onPointerMoveDual);
       window.removeEventListener('pointerup', onPointerUpDual);
+      window.removeEventListener('pointercancel', onPointerCancelDual);
+      window.removeEventListener('blur', onWindowBlur);
+      window.removeEventListener('selectstart', onWindowGuardWhileDragging);
+      window.removeEventListener('dragstart', onWindowGuardWhileDragging);
       domEl.removeEventListener('dblclick', onDblClick);
-      domEl.removeEventListener('contextmenu', onContextMenu);
+      domEl.removeEventListener('gesturestart', onPreventNative);
+      container.removeEventListener('contextmenu', onPreventNative);
+      container.removeEventListener('selectstart', onPreventNative);
+      container.removeEventListener('dragstart', onPreventNative);
+      setStageDragging(false);
       controls.removeEventListener('start', onControlStart);
       hooks.onCleanup?.();
       controls.dispose();

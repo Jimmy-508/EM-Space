@@ -469,6 +469,7 @@ export const InductionGeneratorPanel: React.FC<InductionGeneratorPanelProps> = (
       .join(' ');
     return (
       <div
+        className="em-waveform-overlay"
         style={{
           position: 'absolute',
           bottom: 44,
