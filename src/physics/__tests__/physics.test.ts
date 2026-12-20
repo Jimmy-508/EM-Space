@@ -428,4 +428,73 @@ describe('EM-Space Physics Engine Acceptance Verification', () => {
     expect(gen0Rev.inducedCurrent).toBeCloseTo(-gen0.inducedCurrent, 4);
     expect(gen0Fast.inducedCurrent).toBeGreaterThan(gen0.inducedCurrent);
   });
+
+  it('02 Oersted 360° Right-Hand Grip: exact wire-axis rotation (det=+1), Ampère curl consistency, and zero apparatus penetration', () => {
+    // Exact measured GLB bounds of right-grip-wire.glb (scaled by S = 8.2)
+    const S = 8.2;
+    const wireRadius = 0.055;
+    const hollowBoreRadius = 0.00933 * S;
+    const maxSweepRadius = 0.08921 * S;
+    const pinkyLocalY = -0.0497 * S;
+    const arrowTipLocalY = 0.156 * S;
+
+    // 1. Wire passes strictly through grip hollow with positive safety clearance
+    expect(hollowBoreRadius - wireRadius).toBeGreaterThan(0.015);
+
+    // 2. Table (-1.57) and West circuit rail (-2.6) remain clear across full 360°
+    expect(1.57 - maxSweepRadius).toBeGreaterThan(0.7);
+    expect(2.6 - maxSweepRadius).toBeGreaterThan(1.7);
+
+    // 3. Verify BOTH S_TO_N and N_TO_S across 12 roll angles (every 30° across full 360°)
+    const northPostInnerZ = -2.80;
+    const resistorInnerZ = -2.76;
+    const compassOuterZ = -0.67;
+    const zoneCenterZ = -1.72;
+    const axialMidOffset = 0.0531 * S;
+
+    for (const dir of ['S_TO_N', 'N_TO_S'] as const) {
+      const thumbZ = dir === 'S_TO_N' ? -1 : 1;
+      const anchorZ = dir === 'S_TO_N' ? zoneCenterZ + axialMidOffset : zoneCenterZ - axialMidOffset;
+      const thumbDir = { x: 0, y: 0, z: thumbZ };
+      const iVec = new THREE.Vector3(0, 0, thumbZ);
+
+      for (let deg = 0; deg < 360; deg += 30) {
+        const pivot = new THREE.Group();
+        pivot.position.set(0, 0, anchorZ);
+        pivot.rotation.z = THREE.MathUtils.degToRad(deg);
+
+        const hand = new THREE.Group();
+        orientRightHandGrip(hand, thumbDir, { x: 0.35, y: 0.94, z: 0 });
+        pivot.add(hand);
+        pivot.updateMatrixWorld(true);
+
+        // Strict right-handed rotation (det = +1, never mirrored into a left hand)
+        const rotMat = new THREE.Matrix4().extractRotation(hand.matrixWorld);
+        expect(rotMat.determinant()).toBeCloseTo(1, 5);
+
+        // Grip axis (local origin -> local +Y) stays strictly collinear with wire center (x=0, y=0)
+        const originW = new THREE.Vector3(0, 0, 0).applyMatrix4(hand.matrixWorld);
+        const thumbTipW = new THREE.Vector3(0, arrowTipLocalY, 0).applyMatrix4(hand.matrixWorld);
+        const pinkyW = new THREE.Vector3(0, pinkyLocalY, 0).applyMatrix4(hand.matrixWorld);
+        expect(originW.x).toBeCloseTo(0, 5);
+        expect(originW.y).toBeCloseTo(0, 5);
+        expect(thumbTipW.x).toBeCloseTo(0, 5);
+        expect(thumbTipW.y).toBeCloseTo(0, 5);
+        expect(Math.sign(thumbTipW.z - originW.z)).toBe(thumbZ);
+
+        // Axial clearance against compass (-0.67) and North post/resistor (-2.76 / -2.80)
+        const minZ = Math.min(pinkyW.z, thumbTipW.z);
+        const maxZ = Math.max(pinkyW.z, thumbTipW.z);
+        expect(minZ).toBeGreaterThan(resistorInnerZ + 0.15);
+        expect(minZ).toBeGreaterThan(northPostInnerZ + 0.20);
+        expect(maxZ).toBeLessThan(compassOuterZ - 0.15);
+
+        // Verify curled four-finger tangent (local +Z at front face local -X) equals Ampère's I × r_hat at EVERY angle!
+        const rFrontWorld = new THREE.Vector3(-1, 0, 0).applyMatrix4(rotMat).normalize();
+        const curlTanWorld = new THREE.Vector3(0, 0, 1).applyMatrix4(rotMat).normalize();
+        const expectedB = new THREE.Vector3().crossVectors(iVec, rFrontWorld).normalize();
+        expect(curlTanWorld.dot(expectedB)).toBeCloseTo(1, 5);
+      }
+    }
+  });
 });

@@ -15,14 +15,36 @@ import {
   getArrowColorHex,
   makeTextSprite,
 } from '../three/primitives';
+import {
+  createRightHandGripGLB,
+  isRightHandLoaded,
+  orientRightHandGrip,
+  preloadRightHandGLB,
+} from '../three/rightHand';
 import { clearGroup } from '../three/webgl';
 import { UnitCommonProps } from '../types/app';
 
 const CAM_PRESETS: Record<string, CameraPreset> = {
-  iso: { position: [5.8, 4.8, 6.6], target: [-0.3, -0.3, 0] },
-  top: { position: [-0.3, 8.6, 0.01], target: [-0.3, -0.3, 0] },
-  south: { position: [-0.3, 1.6, 8.2], target: [-0.3, -0.3, 0] },
+  iso: { position: [6.0, 4.9, 6.8], target: [-0.3, -0.3, -0.25] },
+  top: { position: [-0.3, 9.0, -0.24], target: [-0.3, -0.3, -0.25] },
+  south: { position: [-0.3, 1.6, 8.4], target: [-0.3, -0.3, -0.25] },
 };
+
+// Calibrated Oersted right-hand grip layout on the North segment of the N-S wire (x=0, y=0):
+// - Scale 8.2 => grip hollow radius 0.0765 > 0.055 wire radius (+0.0215 safety gap)
+// - Max 360° radial sweep 0.731 => clears table (-1.57) by 0.84 and west rail (-2.6) by 1.87
+// - North post at z=-2.90, Compass max extent z=-0.67 => centered at z=-1.72 gives >= 0.20 clearance at both ends!
+const OERSTED_NORTH_Z = -2.9;
+const OERSTED_SOUTH_Z = 2.4;
+const OERSTED_HAND_SCALE = 8.2;
+const OERSTED_HAND_ZONE_CENTER_Z = -1.72;
+const OERSTED_HAND_AXIAL_MID_OFFSET = 0.0531 * OERSTED_HAND_SCALE; // midpoint between pinky (-0.0497) and arrow tip (+0.156)
+
+export function getOerstedHandAnchorZ(currentDir: OerstedState['currentDir']): number {
+  return currentDir === 'S_TO_N'
+    ? OERSTED_HAND_ZONE_CENTER_Z + OERSTED_HAND_AXIAL_MID_OFFSET
+    : OERSTED_HAND_ZONE_CENTER_Z - OERSTED_HAND_AXIAL_MID_OFFSET;
+}
 
 export const Unit02Oersted: React.FC<UnitCommonProps> = ({
   theme,
@@ -34,13 +56,33 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
 }) => {
   const [state, setState] = useState<OerstedState>(DEFAULT_OERSTED_STATE);
   const [showField, setShowField] = useState(true);
+  const [showRightHand, setShowRightHand] = useState(false);
+  const [handReady, setHandReady] = useState<boolean>(() => isRightHandLoaded('wire'));
   const [camKey, setCamKey] = useState<string>('iso');
   const [camTrigger, setCamTrigger] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    if (!handReady) {
+      preloadRightHandGLB('wire')
+        .then(() => {
+          if (active) setHandReady(true);
+        })
+        .catch(() => {
+          // graceful fallback if GLB fails
+        });
+    }
+    return () => {
+      active = false;
+    };
+  }, [handReady]);
 
   useEffect(() => {
     if (resetSignal === 0) return;
     setState(DEFAULT_OERSTED_STATE);
     setShowField(true);
+    setShowRightHand(false);
+    handRollAngleRef.current = 0;
     setCamKey('iso');
     setCamTrigger((t) => t + 1);
   }, [resetSignal]);
@@ -50,6 +92,11 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
 
   const groupRef = useRef<THREE.Group | null>(null);
   const needleRef = useRef<THREE.Group | null>(null);
+  const handPivotRef = useRef<THREE.Group | null>(null);
+  const handHitTargetsRef = useRef<THREE.Object3D[]>([]);
+  const handRollAngleRef = useRef<number>(0);
+  const showRightHandRef = useRef<boolean>(showRightHand);
+  showRightHandRef.current = showRightHand;
   const targetNeedleYawRef = useRef<number>(Math.PI / 2);
   const currentNeedleYawRef = useRef<number>(Math.PI / 2);
   const pulsesRef = useRef<THREE.Mesh[]>([]);
@@ -69,22 +116,24 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
     clearGroup(group);
     pulsesRef.current = [];
     needleRef.current = null;
+    handPivotRef.current = null;
+    handHitTargetsRef.current = [];
 
     // Lab table base with cardinal N/S/E/W markers (North = -Z, South = +Z, East = +X, West = -X)
-    const tableGeo = new THREE.BoxGeometry(8.2, 0.16, 6.4);
+    const tableGeo = new THREE.BoxGeometry(8.2, 0.16, 7.2);
     const tableMat = new THREE.MeshStandardMaterial({
       color: theme === 'light' ? 0xe2e8f0 : 0x0f172a,
       roughness: 0.7,
     });
     const table = new THREE.Mesh(tableGeo, tableMat);
-    table.position.y = -1.65;
+    table.position.set(0, -1.65, -0.25);
     group.add(table);
 
     const cardinals: [string, [number, number, number]][] = [
-      ['北 N', [0, -1.45, -2.85]],
+      ['北 N', [0, -1.45, -3.35]],
       ['南 S', [0, -1.45, 2.85]],
-      ['東 E', [3.6, -1.45, 0]],
-      ['西 W', [-3.6, -1.45, 0]],
+      ['東 E', [3.6, -1.45, -0.2]],
+      ['西 W', [-3.6, -1.45, -0.2]],
     ];
     for (const [label, pos] of cardinals) {
       const sp = makeTextSprite(label, {
@@ -97,13 +146,15 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
 
     // Two insulating support posts holding the straight N-S wire at y = 0
     const postMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.5 });
-    for (const zPos of [-2.4, 2.4]) {
+    for (const zPos of [OERSTED_NORTH_Z, OERSTED_SOUTH_Z]) {
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 1.65, 12), postMat);
       post.position.set(0, -0.82, zPos);
       group.add(post);
     }
 
-    // Long straight copper wire along Z axis (x=0, y=0)
+    // Long straight copper wire along Z axis (x=0, y=0) spanning North (-2.9) to South (+2.4)
+    const wireLen = OERSTED_SOUTH_Z - OERSTED_NORTH_Z + 0.1;
+    const wireMidZ = (OERSTED_SOUTH_Z + OERSTED_NORTH_Z) / 2;
     const wireMat = new THREE.MeshStandardMaterial({
       color: state.switchClosed ? PHYSICS_COLORS.currentHex : PHYSICS_COLORS.copperHex,
       metalness: 0.55,
@@ -111,18 +162,19 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
       emissive: state.switchClosed ? PHYSICS_COLORS.currentHex : 0x000000,
       emissiveIntensity: state.switchClosed ? 0.25 : 0,
     });
-    const mainWire = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 4.9, 16), wireMat);
+    const mainWire = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, wireLen, 16), wireMat);
     mainWire.rotation.x = Math.PI / 2;
+    mainWire.position.z = wireMidZ;
     group.add(mainWire);
 
     // Side circuit loop (Battery + Switch + Current-limiting Resistor) on the West (-X) side
     const circuitPts = [
-      new THREE.Vector3(0, 0, 2.4),
-      new THREE.Vector3(-2.6, 0, 2.4),
-      new THREE.Vector3(-2.6, -1.35, 2.4),
-      new THREE.Vector3(-2.6, -1.35, -2.4),
-      new THREE.Vector3(-2.6, 0, -2.4),
-      new THREE.Vector3(0, 0, -2.4),
+      new THREE.Vector3(0, 0, OERSTED_SOUTH_Z),
+      new THREE.Vector3(-2.6, 0, OERSTED_SOUTH_Z),
+      new THREE.Vector3(-2.6, -1.35, OERSTED_SOUTH_Z),
+      new THREE.Vector3(-2.6, -1.35, OERSTED_NORTH_Z),
+      new THREE.Vector3(-2.6, 0, OERSTED_NORTH_Z),
+      new THREE.Vector3(0, 0, OERSTED_NORTH_Z),
     ];
     const loopCurve = new THREE.CatmullRomCurve3(circuitPts, false, 'catmullrom', 0.05);
     const loopMesh = new THREE.Mesh(
@@ -131,11 +183,11 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
     );
     group.add(loopMesh);
 
-    // Battery on West rail (-2.6, -1.35, 0) rotated along Z
+    // Battery on West rail (-2.6, -1.35, -0.25) rotated along Z
     // When S_TO_N (current enters +Z end, flows toward -Z): '+' faces +Z!
     const bat = createBattery3D(state.currentDir === 'S_TO_N' ? -1 : 1, 0.55);
     bat.rotation.y = Math.PI / 2;
-    bat.position.set(-2.6, -1.35, 0);
+    bat.position.set(-2.6, -1.35, -0.25);
     group.add(bat);
 
     // Current-limiting resistor (限流電阻) on -Z segment
@@ -144,10 +196,10 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
       new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.5 })
     );
     resMesh.rotation.z = Math.PI / 2;
-    resMesh.position.set(-1.3, 0, -2.4);
+    resMesh.position.set(-1.3, 0, OERSTED_NORTH_Z);
     group.add(resMesh);
     const resLbl = makeTextSprite('限流電阻', { color: '#CBD5E1', scale: 0.34 });
-    resLbl.position.set(-1.3, 0.42, -2.4);
+    resLbl.position.set(-1.3, 0.42, OERSTED_NORTH_Z);
     group.add(resLbl);
 
     // Knife switch on +Z segment
@@ -155,7 +207,7 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
       new THREE.BoxGeometry(0.75, 0.1, 0.3),
       new THREE.MeshStandardMaterial({ color: 0x334155 })
     );
-    switchBase.position.set(-1.3, -0.05, 2.4);
+    switchBase.position.set(-1.3, -0.05, OERSTED_SOUTH_Z);
     group.add(switchBase);
 
     const blade = new THREE.Mesh(
@@ -166,7 +218,7 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
         roughness: 0.25,
       })
     );
-    blade.position.set(-1.3, state.switchClosed ? 0.05 : 0.26, 2.4);
+    blade.position.set(-1.3, state.switchClosed ? 0.05 : 0.26, OERSTED_SOUTH_Z);
     blade.rotation.z = state.switchClosed ? 0 : 0.65;
     group.add(blade);
 
@@ -174,18 +226,18 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
       color: state.switchClosed ? '#4ADE80' : '#FBBF24',
       scale: 0.35,
     });
-    swLbl.position.set(-1.3, 0.52, 2.4);
+    swLbl.position.set(-1.3, 0.52, OERSTED_SOUTH_Z);
     group.add(swLbl);
 
-    // Current direction arrow (cleanly detached above wire) + sleek flow pulses
+    // Current direction arrow (cleanly detached above wire near central-south zone) + sleek flow pulses
     if (state.switchClosed) {
       const iDir = new THREE.Vector3(0, 0, state.currentDir === 'S_TO_N' ? -1 : 1);
       const iHex = getArrowColorHex('I', theme);
       group.add(
         createVectorArrow3D(
-          new THREE.Vector3(0, 0.30, -iDir.z * 0.65),
+          new THREE.Vector3(0, 0.32, 0.25 - iDir.z * 0.65),
           iDir,
-          1.4,
+          1.3,
           iHex,
           { label: 'I 電流', labelColor: '#FBBF24' }
         )
@@ -200,7 +252,7 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
       });
       for (let i = 0; i < 4; i++) {
         const p = new THREE.Mesh(pulseGeo, pulseMat);
-        p.position.set(0, 0, -1.8 + i * 1.2);
+        p.position.set(0, 0, -2.3 + i * 1.45);
         group.add(p);
         pulsesRef.current.push(p);
       }
@@ -274,6 +326,48 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
         )
       );
     }
+
+    // Interactive 360°-Rotatable Right-Hand Grip Model around the N-S wire center axis (x=0, y=0)
+    if (showRightHand && handReady) {
+      const showHandGuides = state.switchClosed && !hideResult;
+      const hand = createRightHandGripGLB('wire', {
+        uniformScale: OERSTED_HAND_SCALE,
+        theme,
+        showGuides: showHandGuides,
+        showLabels: showHandGuides,
+      });
+      if (hand) {
+        const thumbDir =
+          state.currentDir === 'S_TO_N'
+            ? { x: 0, y: 0, z: -1 }
+            : { x: 0, y: 0, z: 1 };
+        // Strict right-handed orientation (det = +1, zero mirroring): +Y thumb aligns with I, -X curls face up-east initially
+        orientRightHandGrip(hand, thumbDir, { x: 0.35, y: 0.94, z: 0 });
+
+        // Pivot strictly centered on the straight wire center axis (0, 0, anchorZ)
+        const pivot = new THREE.Group();
+        pivot.position.set(0, 0, getOerstedHandAnchorZ(state.currentDir));
+        pivot.rotation.z = handRollAngleRef.current;
+        pivot.add(hand);
+
+        // Slightly enlarged invisible hit collider around the hand grip for effortless desktop & touch grabbing
+        const hitGeo = new THREE.CylinderGeometry(0.68, 0.68, 1.52, 12);
+        const hitMat = new THREE.MeshBasicMaterial({
+          transparent: true,
+          opacity: 0,
+          depthWrite: false,
+        });
+        const hitMesh = new THREE.Mesh(hitGeo, hitMat);
+        hitMesh.rotation.x = Math.PI / 2;
+        hitMesh.position.z =
+          state.currentDir === 'S_TO_N' ? -0.34 : 0.34;
+        pivot.add(hitMesh);
+
+        group.add(pivot);
+        handPivotRef.current = pivot;
+        handHitTargetsRef.current = [hand, hitMesh];
+      }
+    }
   };
 
   useEffect(() => {
@@ -281,7 +375,7 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
       rebuildScene(groupRef.current);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, showField, hideResult, theme]);
+  }, [state, showField, showRightHand, handReady, hideResult, theme]);
 
   // 2D fallback SVG for non-WebGL devices
   const render2DFallback = () => {
@@ -358,11 +452,176 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
           cameraTrigger={camTrigger}
           onDoubleReset={onRequestReset}
           fallback2D={render2DFallback()}
-          onInit={({ scene }) => {
+          onInit={({ scene, camera, controls, renderer }) => {
             const grp = new THREE.Group();
             scene.add(grp);
             groupRef.current = grp;
             rebuildScene(grp);
+
+            // Direct 360° drag rotation of right-hand grip strictly around the N-S wire center axis (Z axis)
+            const raycaster = new THREE.Raycaster();
+            const ndc = new THREE.Vector2();
+            const wirePlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+            const hitPt = new THREE.Vector3();
+            const camDir = new THREE.Vector3();
+            const p0 = new THREE.Vector3();
+            const p1 = new THREE.Vector3();
+            const dom = renderer.domElement;
+
+            let draggingHand = false;
+            let dragPointerId: number | null = null;
+            let usePolarMode = true;
+            let prevPolarAngle = 0;
+            let prevClientX = 0;
+            let prevClientY = 0;
+
+            const toNDC = (e: PointerEvent) => {
+              const rect = dom.getBoundingClientRect();
+              ndc.x = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+              ndc.y = -((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
+            };
+
+            const onDown = (e: PointerEvent) => {
+              if (draggingHand) return;
+              if (!showRightHandRef.current || !handPivotRef.current) return;
+              if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+              toNDC(e);
+              raycaster.setFromCamera(ndc, camera);
+              const hits = raycaster.intersectObjects(handHitTargetsRef.current, true);
+              if (hits.length === 0) return;
+
+              draggingHand = true;
+              dragPointerId = e.pointerId;
+              controls.enabled = false;
+              dom.style.cursor = 'grabbing';
+              try {
+                dom.setPointerCapture(e.pointerId);
+              } catch {
+                // ignore unsupported pointer capture
+              }
+
+              // Choose exact polar ray-plane cranking when viewing angled/along wire,
+              // or camera-projected perpendicular tangent drag when viewing nearly perpendicular (e.g. Top view)
+              camera.getWorldDirection(camDir);
+              usePolarMode = Math.abs(camDir.z) >= 0.28;
+              prevClientX = e.clientX;
+              prevClientY = e.clientY;
+
+              if (usePolarMode) {
+                wirePlane.setFromNormalAndCoplanarPoint(
+                  new THREE.Vector3(0, 0, 1),
+                  handPivotRef.current.position
+                );
+                if (raycaster.ray.intersectPlane(wirePlane, hitPt)) {
+                  prevPolarAngle = Math.atan2(hitPt.y, hitPt.x);
+                } else {
+                  usePolarMode = false;
+                }
+              }
+            };
+
+            const onMove = (e: PointerEvent) => {
+              if (!draggingHand) {
+                // Desktop hover cursor affordance over draggable hand model
+                if (
+                  e.pointerType === 'mouse' &&
+                  e.buttons === 0 &&
+                  showRightHandRef.current &&
+                  handHitTargetsRef.current.length > 0
+                ) {
+                  const rect = dom.getBoundingClientRect();
+                  if (
+                    e.clientX >= rect.left &&
+                    e.clientX <= rect.right &&
+                    e.clientY >= rect.top &&
+                    e.clientY <= rect.bottom
+                  ) {
+                    toNDC(e);
+                    raycaster.setFromCamera(ndc, camera);
+                    const over = raycaster.intersectObjects(handHitTargetsRef.current, true).length > 0;
+                    dom.style.cursor = over ? 'grab' : '';
+                  }
+                }
+                return;
+              }
+              if (dragPointerId !== null && e.pointerId !== dragPointerId) return;
+              if (!handPivotRef.current) return;
+
+              if (usePolarMode) {
+                toNDC(e);
+                raycaster.setFromCamera(ndc, camera);
+                if (raycaster.ray.intersectPlane(wirePlane, hitPt)) {
+                  const currAngle = Math.atan2(hitPt.y, hitPt.x);
+                  let dAngle = currAngle - prevPolarAngle;
+                  while (dAngle > Math.PI) dAngle -= Math.PI * 2;
+                  while (dAngle < -Math.PI) dAngle += Math.PI * 2;
+                  prevPolarAngle = currAngle;
+                  handRollAngleRef.current += dAngle;
+                  handPivotRef.current.rotation.z = handRollAngleRef.current;
+                }
+              } else {
+                const dx = e.clientX - prevClientX;
+                const dy = e.clientY - prevClientY;
+                prevClientX = e.clientX;
+                prevClientY = e.clientY;
+
+                // Project +Z roll tangent at the camera-facing side of the wire onto screen space
+                const radX = camera.position.x;
+                const radY = camera.position.y;
+                const radLen = Math.hypot(radX, radY) || 1;
+                // worldTan = (+Z) × radialTowardCam = (-radY / radLen, radX / radLen, 0)
+                const tanX = -radY / radLen;
+                const tanY = radX / radLen;
+
+                const zAnchor = handPivotRef.current.position.z;
+                p0.set((radX / radLen) * 0.6, (radY / radLen) * 0.6, zAnchor).project(camera);
+                p1.set(
+                  (radX / radLen) * 0.6 + tanX * 0.4,
+                  (radY / radLen) * 0.6 + tanY * 0.4,
+                  zAnchor
+                ).project(camera);
+
+                const rect = dom.getBoundingClientRect();
+                const sx = (p1.x - p0.x) * (rect.width * 0.5);
+                const sy = -(p1.y - p0.y) * (rect.height * 0.5);
+                const sLen = Math.hypot(sx, sy);
+                if (sLen > 1e-3) {
+                  const projPx = (dx * sx + dy * sy) / sLen;
+                  handRollAngleRef.current += projPx * 0.014;
+                  handPivotRef.current.rotation.z = handRollAngleRef.current;
+                }
+              }
+            };
+
+            const endHandDrag = () => {
+              if (!draggingHand) return;
+              if (dragPointerId !== null) {
+                try {
+                  if (dom.hasPointerCapture(dragPointerId)) {
+                    dom.releasePointerCapture(dragPointerId);
+                  }
+                } catch {
+                  // ignore
+                }
+              }
+              draggingHand = false;
+              dragPointerId = null;
+              controls.enabled = true;
+              dom.style.cursor = '';
+            };
+
+            const onUp = (e: PointerEvent) => {
+              if (dragPointerId !== null && e.pointerId !== dragPointerId) return;
+              endHandDrag();
+            };
+
+            dom.addEventListener('pointerdown', onDown, true);
+            window.addEventListener('pointermove', onMove);
+            window.addEventListener('pointerup', onUp);
+            window.addEventListener('pointercancel', onUp);
+            window.addEventListener('blur', endHandDrag);
+
             return {
               onFrame: (dt) => {
                 // Smoothly animate compass needle toward exact physical resultant direction
@@ -378,14 +637,22 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
                   const speed = 1.6 * pulseDirRef.current;
                   for (const m of pulsesRef.current) {
                     m.position.z += speed * dt;
-                    if (m.position.z < -2.3) m.position.z = 2.3;
-                    if (m.position.z > 2.3) m.position.z = -2.3;
+                    if (m.position.z < OERSTED_NORTH_Z + 0.1) m.position.z = OERSTED_SOUTH_Z - 0.1;
+                    if (m.position.z > OERSTED_SOUTH_Z - 0.1) m.position.z = OERSTED_NORTH_Z + 0.1;
                   }
                 }
               },
               onCleanup: () => {
+                endHandDrag();
+                dom.removeEventListener('pointerdown', onDown, true);
+                window.removeEventListener('pointermove', onMove);
+                window.removeEventListener('pointerup', onUp);
+                window.removeEventListener('pointercancel', onUp);
+                window.removeEventListener('blur', endHandDrag);
                 groupRef.current = null;
                 needleRef.current = null;
+                handPivotRef.current = null;
+                handHitTargetsRef.current = [];
                 pulsesRef.current = [];
               },
             };
@@ -396,6 +663,9 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
           <span className="em-status-pill">
             {hideResult ? '磁針偏轉已隱藏（請先預測）' : `磁針 N 極：${result.deflectionTextZh}`}
           </span>
+          {showRightHand && (
+            <span className="em-status-pill em-chip-b">拖曳手勢繞導線旋轉</span>
+          )}
         </div>
 
         <PredictionOverlay
@@ -490,7 +760,7 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
         </div>
 
         <div className="em-ctrl-group">
-          <div className="em-ctrl-label">環境與顯示</div>
+          <div className="em-ctrl-label">顯示輔助</div>
           <div className="em-check-grid">
             <button
               type="button"
@@ -507,6 +777,14 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
               onClick={() => setShowField((v) => !v)}
             >
               顯示磁場
+            </button>
+            <button
+              type="button"
+              className={`em-toggle-pill ${showRightHand ? 'is-active' : ''}`}
+              style={{ gridColumn: '1 / -1' }}
+              onClick={() => setShowRightHand((v) => !v)}
+            >
+              右手握拳模型
             </button>
           </div>
         </div>
