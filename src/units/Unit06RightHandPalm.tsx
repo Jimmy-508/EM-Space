@@ -28,10 +28,10 @@ import { clearGroup } from '../three/webgl';
 import { UnitCommonProps } from '../types/app';
 
 const CAM_PRESETS: Record<string, CameraPreset> = {
-  iso: { position: [5.8, 3.4, 8.6], target: [0.95, 0.05, 0] },
-  front: { position: [0.95, 0.25, 9.4], target: [0.95, 0.05, 0] },
-  top: { position: [0.95, 9.4, 0.01], target: [0.95, 0.05, 0] },
-  hand: { position: [5.4, 1.9, 5.2], target: [2.85, 0.1, 0.35] },
+  iso: { position: [6.2, 3.6, 9.6], target: [1.35, 0.0, 0] },
+  front: { position: [1.35, 0.25, 10.4], target: [1.35, 0.0, 0] },
+  top: { position: [1.35, 10.4, 0.01], target: [1.35, 0.0, 0] },
+  hand: { position: [5.8, 1.9, 5.8], target: [3.2, 0.0, 0.3] },
 };
 
 const HAND_FOCUS_CAM: CameraPreset = {
@@ -55,6 +55,8 @@ export const Unit06RightHandPalm: React.FC<UnitCommonProps> = ({
   const [handReady, setHandReady] = useState(() => isRightHandLoaded('palm'));
   const [camKey, setCamKey] = useState<string>('iso');
   const [camTrigger, setCamTrigger] = useState(0);
+  const [dynamicHandCam, setDynamicHandCam] = useState<CameraPreset>(CAM_PRESETS.hand);
+  const handWorldCenterRef = useRef<THREE.Vector3>(new THREE.Vector3(3.2, 0, 0.25));
 
   useEffect(() => {
     let active = true;
@@ -96,18 +98,19 @@ export const Unit06RightHandPalm: React.FC<UnitCommonProps> = ({
   const currentOffsetRef = useRef<THREE.Vector3>(new THREE.Vector3());
 
   // Compute physical displacement offset of the movable copper rod along F direction!
-  useEffect(() => {
+  const computedTargetOffset = useMemo(() => {
     if (hideForce || result.forceMagnitude < 0.05) {
-      targetOffsetRef.current.set(0, 0, 0);
-    } else {
-      const disp = Math.min(0.85, 0.35 + result.forceMagnitude * 0.14);
-      targetOffsetRef.current.set(
-        result.fUnit.x * disp,
-        result.fUnit.y * disp,
-        result.fUnit.z * disp
-      );
+      return new THREE.Vector3(0, 0, 0);
     }
+    const disp = Math.min(0.85, 0.35 + result.forceMagnitude * 0.14);
+    return new THREE.Vector3(
+      result.fUnit.x * disp,
+      result.fUnit.y * disp,
+      result.fUnit.z * disp
+    );
   }, [result.fUnit, result.forceMagnitude, hideForce]);
+
+  targetOffsetRef.current.copy(computedTargetOffset);
 
   const flipMagnetPoles = () => {
     setState((s) => {
@@ -354,7 +357,8 @@ export const Unit06RightHandPalm: React.FC<UnitCommonProps> = ({
     group.add(wireGrp);
     wireMovableRef.current = wireGrp;
 
-    // 4. GLB 3D Right-Hand Open Palm (right-open-palm.glb) — shown only in perpendicular regime
+    // 4. GLB 3D Right-Hand Open Palm (right-open-palm.glb) — dynamically placed via actual 3D AABB
+    // Guarantees zero penetration into the U-magnet or apparatus arrows across ALL 8 perpendicular orientations!
     if (
       showRightHand &&
       handReady &&
@@ -365,7 +369,7 @@ export const Unit06RightHandPalm: React.FC<UnitCommonProps> = ({
       result.handBasis
     ) {
       const palmHand = createRightHandOpenPalmGLB({
-        uniformScale: 9.8,
+        uniformScale: 9.6,
         theme,
         showArrows,
         showLabels: true,
@@ -377,9 +381,32 @@ export const Unit06RightHandPalm: React.FC<UnitCommonProps> = ({
           result.handBasis.fingers,
           result.handBasis.palm
         );
-        // Clean breathing clearance beside the U-magnet so apparatus arrows & hand never overlap
-        palmHand.position.set(2.85, 0.0, 0.35);
+
+        // Compute exact world-space 3D bounding box of the U-magnet + wire apparatus (using target displacement)
+        const prevWirePos = wireGrp.position.clone();
+        wireGrp.position.copy(targetOffsetRef.current);
+        group.updateMatrixWorld(true);
+        const apparatusBox = new THREE.Box3().setFromObject(group);
+        wireGrp.position.copy(prevWirePos);
+
+        // Compute exact 3D bounding box of the rotated GLB hand + its attached I/B/F arrows
+        palmHand.position.set(0, 0, 0);
+        palmHand.updateMatrixWorld(true);
+        const handBox = new THREE.Box3().setFromObject(palmHand);
+
+        // Place hand cleanly to the right (+X) of the apparatus with explicit safety gap,
+        // keeping vertical & depth centers aligned near the apparatus for clear visual correspondence!
+        const safeGapX = 0.58;
+        const shiftX = apparatusBox.max.x + safeGapX - handBox.min.x;
+        const handCenterY = (handBox.min.y + handBox.max.y) * 0.5;
+        const handCenterZ = (handBox.min.z + handBox.max.z) * 0.5;
+        palmHand.position.set(shiftX, -handCenterY, 0.25 - handCenterZ);
         group.add(palmHand);
+
+        // Save actual world center of placed hand so "手勢視角" always frames it squarely
+        palmHand.updateMatrixWorld(true);
+        const placedBox = new THREE.Box3().setFromObject(palmHand);
+        placedBox.getCenter(handWorldCenterRef.current);
       }
     }
   };
@@ -611,6 +638,13 @@ export const Unit06RightHandPalm: React.FC<UnitCommonProps> = ({
                 type="button"
                 className={`em-cam-btn ${camKey === k ? 'is-active' : ''}`}
                 onClick={() => {
+                  if (k === 'hand') {
+                    const c = handWorldCenterRef.current;
+                    setDynamicHandCam({
+                      position: [c.x + 2.6, c.y + 1.8, c.z + 5.6],
+                      target: [c.x, c.y, c.z],
+                    });
+                  }
                   setCamKey(k);
                   setCamTrigger((t) => t + 1);
                 }}
@@ -626,7 +660,13 @@ export const Unit06RightHandPalm: React.FC<UnitCommonProps> = ({
             <ThreeViewport
               theme={theme}
               paused={paused}
-              cameraPreset={viewDim === 'handFocus' ? HAND_FOCUS_CAM : CAM_PRESETS[camKey]}
+              cameraPreset={
+                viewDim === 'handFocus'
+                  ? HAND_FOCUS_CAM
+                  : camKey === 'hand'
+                    ? dynamicHandCam
+                    : CAM_PRESETS[camKey]
+              }
               cameraTrigger={camTrigger + (viewDim === 'handFocus' ? 1000 : 0)}
               onDoubleReset={onRequestReset}
               fallback2D={render2DExamSVG()}

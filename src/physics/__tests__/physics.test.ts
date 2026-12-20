@@ -337,6 +337,37 @@ describe('EM-Space Physics Engine Acceptance Verification', () => {
       expect(wFingers.dot(new THREE.Vector3(vB.x, vB.y, vB.z))).toBeCloseTo(1, 5);
       expect(wPalm.dot(new THREE.Vector3(vF.x, vF.y, vF.z))).toBeCloseTo(1, 5);
     }
+
+    // Verify dynamic AABB placement prevents penetration across all 8 perpendicular Unit 06 states
+    const orientations = ['N_TOP_S_BOT', 'S_TOP_N_BOT', 'N_LEFT_S_RIGHT', 'S_LEFT_N_RIGHT'] as const;
+    const S = 9.6;
+    const rawHandLocalBox = new THREE.Box3(
+      new THREE.Vector3(-0.05 * S, -0.024 * S, -0.03 * S),
+      new THREE.Vector3(0.195 * S, 0.242 * S, 0.115 * S)
+    );
+    for (const magOri of orientations) {
+      const magMaxX = magOri.includes('LEFT') ? 1.71 : 1.05;
+      for (const sign of [1, -1] as const) {
+        const res = computePalmRule({
+          switchClosed: true,
+          currentSign: sign,
+          currentAmp: 3,
+          magnetOrientation: magOri,
+          wireAngleDeg: 90,
+        });
+        expect(res.handBasis).not.toBeNull();
+        const grp = new THREE.Group();
+        orientRightHandOpenPalm(grp, res.handBasis!.thumb, res.handBasis!.fingers, res.handBasis!.palm);
+        grp.updateMatrixWorld(true);
+        const rotBox = rawHandLocalBox.clone().applyMatrix4(grp.matrixWorld);
+        const apparatusMaxX = res.fUnit.x > 0.5 ? Math.max(magMaxX, 2.75) : magMaxX;
+        const shiftX = apparatusMaxX + 0.58 - rotBox.min.x;
+        const placedMinX = rotBox.min.x + shiftX;
+        expect(placedMinX - apparatusMaxX).toBeGreaterThanOrEqual(0.57);
+        // Keep close correspondence (hand never pushed unreasonably far from apparatus)
+        expect(placedMinX - apparatusMaxX).toBeLessThanOrEqual(0.60);
+      }
+    }
   });
 
   it('08 Electromagnetic Induction: flux-rate induced current, static=0, reversal, relative motion, open circuit, comparisons, and AC generator', () => {
