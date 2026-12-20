@@ -23,6 +23,7 @@ import {
 import { ALL_QUIZ_CATEGORIES, generateQuestion } from '../quizGenerator';
 import { CARDINAL_VECTORS, cross, dot, length, normalize } from '../vec3';
 import { orientRightHandGrip, orientRightHandOpenPalm } from '../../three/rightHand';
+import { getOerstedBaseFrontHint, getOerstedPresetRollRad } from '../../units/Unit02Oersted';
 
 describe('EM-Space Physics Engine Acceptance Verification', () => {
   it('01 Bar Magnet: external field N->S, internal field S->N, closed loops', () => {
@@ -497,22 +498,21 @@ describe('EM-Space Physics Engine Acceptance Verification', () => {
       }
     }
 
-    // 4. Verify all 4 world-space preset postures (placement × currentDir):
-    //    - below => palm/wrist strictly above wire (+Y), fingers wrap underneath toward B_below
-    //    - above => palm/wrist strictly below wire (-Y), fingers wrap over top toward B_above
-    const localWristDir = new THREE.Vector3(0.392, 0, 0.920).normalize();
+    // 4. Verify exact 4-state preset roll angle mapping against the existing 0° model basis:
+    //    below + S_TO_N => 180°, above + S_TO_N => 0°, below + N_TO_S => 0°, above + N_TO_S => 180°
     const presetCases = [
-      { placement: 'below' as const, currentDir: 'N_TO_S' as const, expectedPalmY: 1, expectedFingerX: 1, expectedFingerY: -1, expectedDeflSign: 1 },
-      { placement: 'below' as const, currentDir: 'S_TO_N' as const, expectedPalmY: 1, expectedFingerX: -1, expectedFingerY: -1, expectedDeflSign: -1 },
-      { placement: 'above' as const, currentDir: 'S_TO_N' as const, expectedPalmY: -1, expectedFingerX: 1, expectedFingerY: 1, expectedDeflSign: 1 },
-      { placement: 'above' as const, currentDir: 'N_TO_S' as const, expectedPalmY: -1, expectedFingerX: -1, expectedFingerY: 1, expectedDeflSign: -1 },
+      { placement: 'below' as const, currentDir: 'S_TO_N' as const, expectedRollRad: Math.PI, expectedDeflSign: -1 },
+      { placement: 'above' as const, currentDir: 'S_TO_N' as const, expectedRollRad: 0,       expectedDeflSign: 1 },
+      { placement: 'below' as const, currentDir: 'N_TO_S' as const, expectedRollRad: 0,       expectedDeflSign: 1 },
+      { placement: 'above' as const, currentDir: 'N_TO_S' as const, expectedRollRad: Math.PI, expectedDeflSign: -1 },
     ];
 
     for (const pc of presetCases) {
+      const rollRad = getOerstedPresetRollRad(pc.currentDir, pc.placement);
+      expect(rollRad).toBeCloseTo(pc.expectedRollRad, 6);
+
       const thumbZ = pc.currentDir === 'S_TO_N' ? -1 : 1;
-      const bBelowX = pc.currentDir === 'N_TO_S' ? 1 : -1;
-      const baseFrontHint = { x: 0.92 * bBelowX, y: -0.392, z: 0 };
-      const rollRad = pc.placement === 'above' ? Math.PI : 0;
+      const baseFrontHint = getOerstedBaseFrontHint(pc.currentDir);
 
       const pivot = new THREE.Group();
       pivot.rotation.z = rollRad;
@@ -521,15 +521,11 @@ describe('EM-Space Physics Engine Acceptance Verification', () => {
       pivot.add(hand);
       pivot.updateMatrixWorld(true);
 
+      // Pure right-handed rotation (det = +1) and thumb stays strictly aligned with I
       const rotMat = new THREE.Matrix4().extractRotation(hand.matrixWorld);
       expect(rotMat.determinant()).toBeCloseTo(1, 5);
-
-      const palmWorld = localWristDir.clone().applyMatrix4(rotMat).normalize();
-      expect(palmWorld.y).toBeCloseTo(pc.expectedPalmY, 2);
-
-      const frontFingersWorld = new THREE.Vector3(-1, 0, 0).applyMatrix4(rotMat).normalize();
-      expect(Math.sign(frontFingersWorld.x)).toBe(pc.expectedFingerX);
-      expect(Math.sign(frontFingersWorld.y)).toBe(pc.expectedFingerY);
+      const thumbWorld = new THREE.Vector3(0, 1, 0).applyMatrix4(rotMat);
+      expect(thumbWorld.z).toBeCloseTo(thumbZ, 5);
 
       const phys = computeOersted({
         ...DEFAULT_OERSTED_STATE,

@@ -64,11 +64,20 @@ export function getOerstedBaseFrontHint(currentDir: OerstedState['currentDir']):
 }
 
 /**
- * Preset wire-axis roll angle (radians) around world +Z for the Oersted right-hand grip:
- * - placement === 'below' => 0 (palm above wire +Y, four fingers wrap underneath toward B_below)
- * - placement === 'above' => π (palm below wire -Y, four fingers wrap over top toward B_above)
+ * Preset wire-axis roll angle (radians) around world +Z for the Oersted right-hand grip,
+ * using the existing 0° model basis (`getOerstedBaseFrontHint`):
+ * - below + S_TO_N => 180° (π)
+ * - above + S_TO_N => 0°   (0)
+ * - below + N_TO_S => 0°   (0)
+ * - above + N_TO_S => 180° (π)
  */
-export function getOerstedPresetRollRad(placement: OerstedState['placement']): number {
+export function getOerstedPresetRollRad(
+  currentDir: OerstedState['currentDir'],
+  placement: OerstedState['placement']
+): number {
+  if (currentDir === 'S_TO_N') {
+    return placement === 'below' ? Math.PI : 0;
+  }
   return placement === 'above' ? Math.PI : 0;
 }
 
@@ -108,7 +117,10 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
     setState(DEFAULT_OERSTED_STATE);
     setShowField(true);
     setShowRightHand(false);
-    const defaultRoll = getOerstedPresetRollRad(DEFAULT_OERSTED_STATE.placement);
+    const defaultRoll = getOerstedPresetRollRad(
+      DEFAULT_OERSTED_STATE.currentDir,
+      DEFAULT_OERSTED_STATE.placement
+    );
     handRollAngleRef.current = defaultRoll;
     targetHandRollRef.current = defaultRoll;
     isAutoRotatingHandRef.current = false;
@@ -123,30 +135,37 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
   const needleRef = useRef<THREE.Group | null>(null);
   const handPivotRef = useRef<THREE.Group | null>(null);
   const handHitTargetsRef = useRef<THREE.Object3D[]>([]);
-  const handRollAngleRef = useRef<number>(getOerstedPresetRollRad(DEFAULT_OERSTED_STATE.placement));
-  const targetHandRollRef = useRef<number>(getOerstedPresetRollRad(DEFAULT_OERSTED_STATE.placement));
+  const initPresetRoll = getOerstedPresetRollRad(
+    DEFAULT_OERSTED_STATE.currentDir,
+    DEFAULT_OERSTED_STATE.placement
+  );
+  const handRollAngleRef = useRef<number>(initPresetRoll);
+  const targetHandRollRef = useRef<number>(initPresetRoll);
   const isAutoRotatingHandRef = useRef<boolean>(false);
   const prevShowRightHandRef = useRef<boolean>(false);
+  const prevCurrentDirRef = useRef<OerstedState['currentDir']>(DEFAULT_OERSTED_STATE.currentDir);
   const showRightHandRef = useRef<boolean>(showRightHand);
   showRightHandRef.current = showRightHand;
   const pausedRef = useRef<boolean>(paused);
   pausedRef.current = paused;
 
   // Automatically align right-hand preset angle ONLY when:
-  // 1) Turning right-hand model ON (snap immediately to preset),
-  // 2) Switching compass placement (below <-> above) or reversing currentDir (smooth short roll animation).
+  // 1) Turning right-hand model ON or reversing currentDir (apply exact preset immediately),
+  // 2) Switching compass placement (below <-> above) (smooth short roll animation around wire).
   // Adjusting currentAmp, distanceCm, camera orbit, pause, or toggles NEVER overrides the user's manual roll angle.
   useEffect(() => {
-    const presetRoll = getOerstedPresetRollRad(state.placement);
+    const presetRoll = getOerstedPresetRollRad(state.currentDir, state.placement);
     const wasShowing = prevShowRightHandRef.current;
+    const prevDir = prevCurrentDirRef.current;
     prevShowRightHandRef.current = showRightHand;
+    prevCurrentDirRef.current = state.currentDir;
 
     if (!showRightHand) {
       isAutoRotatingHandRef.current = false;
       return;
     }
 
-    if (!wasShowing || pausedRef.current) {
+    if (!wasShowing || pausedRef.current || prevDir !== state.currentDir) {
       handRollAngleRef.current = presetRoll;
       targetHandRollRef.current = presetRoll;
       isAutoRotatingHandRef.current = false;
