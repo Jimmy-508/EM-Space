@@ -9,6 +9,7 @@ import {
 import { PHYSICS_COLORS } from '../physics/constants';
 import { CameraPreset, ThreeViewport } from '../components/ThreeViewport';
 import { PredictionOverlay } from '../components/PredictionOverlay';
+import { UnitWorkspaceLayout } from '../components/UnitWorkspaceLayout';
 import {
   createCompass3D,
   createVectorArrow3D,
@@ -288,7 +289,7 @@ export const Unit03StraightWire: React.FC<UnitCommonProps> = ({
     if (!svgRef.current) return;
     const rect = svgRef.current.getBoundingClientRect();
     const dx = ((clientX - rect.left) / rect.width) * 460 - 230;
-    const dy = 210 - ((clientY - rect.top) / rect.height) * 420; // math +Y up
+    const dy = 200 - ((clientY - rect.top) / rect.height) * 430; // math +Y up
     const distPx = Math.sqrt(dx * dx + dy * dy);
     const r = Math.max(0.7, Math.min(3.0, distPx / 54));
     const deg = ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360;
@@ -301,7 +302,7 @@ export const Unit03StraightWire: React.FC<UnitCommonProps> = ({
 
   const render2DExamSVG = () => {
     const cx = 230;
-    const cy = 210;
+    const cy = 200;
     const pxPerUnit = 54;
     const pX = cx + summary2D.probePos2D.x * pxPerUnit;
     const pY = cy - summary2D.probePos2D.y * pxPerUnit; // SVG Y is down
@@ -320,7 +321,7 @@ export const Unit03StraightWire: React.FC<UnitCommonProps> = ({
       <div className="em-2d-viewport">
         <svg
           ref={svgRef}
-          viewBox="0 0 460 420"
+          viewBox="0 0 460 430"
           onPointerDown={(e) => {
             e.preventDefault();
             draggingRef.current = true;
@@ -482,7 +483,7 @@ export const Unit03StraightWire: React.FC<UnitCommonProps> = ({
             </g>
           )}
 
-          <text x={cx} y={405} textAnchor="middle" fill="var(--text-secondary)" fontSize={13}>
+          <text x={cx} y={404} textAnchor="middle" fill="var(--text-secondary)" fontSize={14} fontWeight={500}>
             拖曳觀測點移動位置｜{summary2D.symbol}：{summary2D.symbolMeaningZh}
           </text>
         </svg>
@@ -493,8 +494,10 @@ export const Unit03StraightWire: React.FC<UnitCommonProps> = ({
   const strengthPercent = Math.min(100, Math.round((probe3D.relativeStrength / 6.5) * 100));
 
   return (
-    <div className="em-workspace">
-      <div className="em-stage">
+    <UnitWorkspaceLayout
+      controlsAriaLabel="長直導線操作區"
+      stage={
+        <>
         <div className="em-stage-top-left">
           <span className="em-legend-chip em-chip-i">
             <span className="em-dot" style={{ background: PHYSICS_COLORS.current }} />
@@ -506,31 +509,30 @@ export const Unit03StraightWire: React.FC<UnitCommonProps> = ({
           </span>
         </div>
 
-        {viewDim === '3d' && (
-          <div className="em-stage-top-right">
-            {(
-              [
-                ['iso', '立體'],
-                ['top', '俯視'],
-                ['bottom', '仰視'],
-                ['front', '正視'],
-                ...(showRightHand ? ([['hand', '手勢視角']] as const) : []),
-              ] as const
-            ).map(([k, label]) => (
-              <button
-                key={k}
-                type="button"
-                className={`em-cam-btn ${camKey === k ? 'is-active' : ''}`}
-                onClick={() => {
-                  setCamKey(k);
-                  setCamTrigger((t) => t + 1);
-                }}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        )}
+        <div className="em-stage-top-right">
+          {(
+            [
+              ['iso', '立體'],
+              ['top', '俯視'],
+              ['bottom', '仰視'],
+              ['front', '正視'],
+              ...(showRightHand ? ([['hand', '手勢視角']] as const) : []),
+            ] as const
+          ).map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              disabled={viewDim === '2d'}
+              className={`em-cam-btn ${viewDim === '3d' && camKey === k ? 'is-active' : ''}`}
+              onClick={() => {
+                setCamKey(k);
+                setCamTrigger((t) => t + 1);
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
 
         {viewDim === '3d' ? (
           <ThreeViewport
@@ -580,9 +582,10 @@ export const Unit03StraightWire: React.FC<UnitCommonProps> = ({
           label="磁場方向與右手模型"
           onReveal={onRevealPrediction}
         />
-      </div>
-
-      <aside className="em-controls" aria-label="長直導線操作區">
+        </>
+      }
+      controls={
+        <>
         <div className="em-ctrl-group">
           <div className="em-ctrl-label">視圖切換</div>
           <div className="em-seg">
@@ -707,6 +710,7 @@ export const Unit03StraightWire: React.FC<UnitCommonProps> = ({
             </button>
             <button
               type="button"
+              disabled={viewDim === '2d'}
               className={`em-toggle-pill ${showRightHand ? 'is-active' : ''}`}
               onClick={() => setShowRightHand((v) => !v)}
             >
@@ -714,7 +718,8 @@ export const Unit03StraightWire: React.FC<UnitCommonProps> = ({
             </button>
           </div>
         </div>
-      </aside>
-    </div>
+        </>
+      }
+    />
   );
 };

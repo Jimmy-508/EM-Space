@@ -14,6 +14,12 @@ import {
 import { PHYSICS_COLORS } from '../physics/constants';
 import { CameraPreset, ThreeViewport } from '../components/ThreeViewport';
 import { PredictionOverlay } from '../components/PredictionOverlay';
+import { UnitWorkspaceLayout } from '../components/UnitWorkspaceLayout';
+import {
+  buildContinuousCoil2DPaths,
+  CoilBackLayer,
+  CoilFrontLayer,
+} from '../components/ContinuousCoil2DSVG';
 import {
   createBattery3D,
   createClosedFieldLoop3D,
@@ -34,11 +40,11 @@ import { clearGroup } from '../three/webgl';
 import { UnitCommonProps } from '../types/app';
 
 const CAM_PRESETS: Record<string, CameraPreset> = {
-  iso: { position: [4.6, 3.4, 9.0], target: [0, 0.25, 0] },
-  side: { position: [0, 0.25, 9.2], target: [0, 0.25, 0] },
-  leftEnd: { position: [-7.6, 0.2, 0.01], target: [0, 0.2, 0] },
-  rightEnd: { position: [7.6, 0.2, 0.01], target: [0, 0.2, 0] },
-  hand: { position: [1.8, 2.3, 8.2], target: [0, 0.75, 0] },
+  iso: { position: [4.6, 3.5, 9.2], target: [0, 0.45, 0] },
+  side: { position: [0, 0.35, 9.2], target: [0, 0.35, 0] },
+  leftEnd: { position: [-7.6, 0.25, 0.01], target: [0, 0.25, 0] },
+  rightEnd: { position: [7.6, 0.25, 0.01], target: [0, 0.25, 0] },
+  hand: { position: [1.8, 2.8, 8.8], target: [0, 1.15, 0] },
 };
 
 export const Unit04Solenoid: React.FC<UnitCommonProps> = ({
@@ -51,7 +57,7 @@ export const Unit04Solenoid: React.FC<UnitCommonProps> = ({
 }) => {
   const [state, setState] = useState<SolenoidState>(DEFAULT_SOLENOID_STATE);
   const [viewDim, setViewDim] = useState<'3d' | '2d'>('3d');
-  const [showFieldLines, setShowFieldLines] = useState(true);
+  const [showFieldLines, setShowFieldLines] = useState(false);
   const [showPoles, setShowPoles] = useState(true);
   const [showRightHand, setShowRightHand] = useState(false);
   const [handReady, setHandReady] = useState(() => isRightHandLoaded('coil'));
@@ -76,7 +82,7 @@ export const Unit04Solenoid: React.FC<UnitCommonProps> = ({
     if (resetSignal === 0) return;
     setState(DEFAULT_SOLENOID_STATE);
     setViewDim('3d');
-    setShowFieldLines(true);
+    setShowFieldLines(false);
     setShowPoles(true);
     setShowRightHand(false);
     setTraceCurrent(false);
@@ -109,7 +115,7 @@ export const Unit04Solenoid: React.FC<UnitCommonProps> = ({
   const tracerCurveRef = useRef<THREE.CatmullRomCurve3 | null>(null);
   const tracerProgressRef = useRef<number>(0);
   const traceEnabledRef = useRef<boolean>(false);
-  traceEnabledRef.current = traceCurrent && state.switchClosed;
+  traceEnabledRef.current = viewDim === '3d' && traceCurrent && state.switchClosed;
 
   const rebuildScene = (group: THREE.Group) => {
     clearGroup(group);
@@ -296,12 +302,12 @@ export const Unit04Solenoid: React.FC<UnitCommonProps> = ({
     }
 
     // 6. GLB 3D Right-Hand Coil Grip (right-grip-coil.glb) aligned parallel to solenoid central axis
-    // Placed cleanly above the coil with matching reference helix inside its grip hollow (zero coil clipping!)
+    // Elevated cleanly above the coil & top detached arrows so zero clipping occurs at any turn count or view angle.
     if (showRightHand && state.switchClosed && !hideField && !hidePoles && handReady) {
       const hand = createRightHandGripGLB('coil', { uniformScale: 12.0, theme });
       if (hand) {
         orientRightHandGrip(hand, analysis.internalFieldDir, { x: 0, y: 0, z: 1 });
-        hand.position.set(0, coilGeo.radius + 1.18, 0.15);
+        hand.position.set(0, coilGeo.radius + 1.62, 0.15);
         group.add(hand);
       }
     }
@@ -328,15 +334,50 @@ export const Unit04Solenoid: React.FC<UnitCommonProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, viewDim, showFieldLines, showPoles, showRightHand, handReady, traceCurrent, compassPos, hideField, hidePoles, theme]);
 
-  // Synchronized 2D Exam View (Side View + Left/Right End-Face Insets)
+  // Synchronized 2D Exam View (Continuous Single-Wire Helical Circuit + Left/Right End-Face Insets)
   const render2DSVG = () => {
     const turns = coilGeo.effectiveTurns;
     const frontUp = analysis.frontCurrentDir === 'up';
     const nLeft = analysis.nPoleEnd === 'left';
-    const leftX = 165;
-    const rightX = 435;
-    const midY = 170;
-    const coilH = 92;
+    const centerX = 300;
+    const midY = 160;
+    const halfH = 46;
+    const spanWidth = state.mode === 'single' ? 76 : state.mode === 'multi' ? 172 : 256;
+    const coil2D = buildContinuousCoil2DPaths({
+      centerX,
+      spanWidth,
+      midY,
+      halfH,
+      turns,
+    });
+    const leftX = coil2D.tubeLeft;
+    const rightX = coil2D.tubeRight;
+    const batY = 296;
+    const leadLeftX = coil2D.leadLeft.x;
+    const leadRightX = coil2D.leadRight.x;
+    const leadBottomY = coil2D.leadLeft.y;
+    const dropLeftX = Math.min(leadLeftX, 232);
+    const dropRightX = Math.max(leadRightX, 368);
+    const stepY = leadBottomY + 18;
+    const wireStroke = state.switchClosed ? PHYSICS_COLORS.copper : '#64748b';
+    const arrowColor = theme === 'light' ? '#D97706' : PHYSICS_COLORS.current;
+    // Left vertical lead current direction: batteryPolarity +1 => '+' on left => flows UP (-90°); -1 => flows DOWN (+90°)
+    const leftLeadAngle = state.batteryPolarity === 1 ? -90 : 90;
+    const rightLeadAngle = state.batteryPolarity === 1 ? 90 : -90;
+    const bottomLeftAngle = state.batteryPolarity === 1 ? 180 : 0;
+    const bottomRightAngle = state.batteryPolarity === 1 ? 180 : 0;
+    const leftLeadPath =
+      dropLeftX < leadLeftX
+        ? `M ${leadLeftX.toFixed(1)} ${leadBottomY.toFixed(1)} L ${leadLeftX.toFixed(1)} ${stepY.toFixed(1)} L ${dropLeftX.toFixed(1)} ${stepY.toFixed(1)} L ${dropLeftX.toFixed(1)} ${batY} L 265 ${batY}`
+        : `M ${leadLeftX.toFixed(1)} ${leadBottomY.toFixed(1)} L ${leadLeftX.toFixed(1)} ${batY} L 265 ${batY}`;
+    const rightLeadClosedPath =
+      dropRightX > leadRightX
+        ? `M 335 ${batY} L ${dropRightX.toFixed(1)} ${batY} L ${dropRightX.toFixed(1)} ${stepY.toFixed(1)} L ${leadRightX.toFixed(1)} ${stepY.toFixed(1)} L ${leadRightX.toFixed(1)} ${leadBottomY.toFixed(1)}`
+        : `M 335 ${batY} L ${leadRightX.toFixed(1)} ${batY} L ${leadRightX.toFixed(1)} ${leadBottomY.toFixed(1)}`;
+    const rightLeadUpperOpenPath =
+      dropRightX > leadRightX
+        ? `M ${dropRightX.toFixed(1)} ${batY - 52} L ${dropRightX.toFixed(1)} ${stepY.toFixed(1)} L ${leadRightX.toFixed(1)} ${stepY.toFixed(1)} L ${leadRightX.toFixed(1)} ${leadBottomY.toFixed(1)}`
+        : `M ${leadRightX.toFixed(1)} ${batY - 52} L ${leadRightX.toFixed(1)} ${leadBottomY.toFixed(1)}`;
 
     return (
       <div className="em-2d-viewport">
@@ -352,80 +393,144 @@ export const Unit04Solenoid: React.FC<UnitCommonProps> = ({
                 transform={`translate(300,${midY}) rotate(${nLeft ? 180 : 0})`}
               />
               {/* Top & bottom external return arcs */}
-              {[68, 118].map((h, idx) => (
+              {[66, 110].map((h, idx) => (
                 <g key={idx}>
                   <path
-                    d={`M ${leftX - 18} ${midY - 22} C ${leftX - 75} ${midY - h - 25}, ${rightX + 75} ${midY - h - 25}, ${rightX + 18} ${midY - 22}`}
+                    d={`M ${leftX - 18} ${midY - 20} C ${leftX - 75} ${midY - h - 22}, ${rightX + 75} ${midY - h - 22}, ${rightX + 18} ${midY - 20}`}
                   />
                   <polygon
                     points="8,0 -5,-5 -5,5"
                     fill={PHYSICS_COLORS.field}
-                    transform={`translate(300,${midY - h - 4}) rotate(${nLeft ? 0 : 180})`}
+                    transform={`translate(300,${midY - h - 3}) rotate(${nLeft ? 0 : 180})`}
                   />
                   <path
-                    d={`M ${leftX - 18} ${midY + 22} C ${leftX - 75} ${midY + h + 25}, ${rightX + 75} ${midY + h + 25}, ${rightX + 18} ${midY + 22}`}
+                    d={`M ${leftX - 18} ${midY + 20} C ${leftX - 75} ${midY + h + 22}, ${rightX + 75} ${midY + h + 22}, ${rightX + 18} ${midY + 20}`}
                   />
                   <polygon
                     points="8,0 -5,-5 -5,5"
                     fill={PHYSICS_COLORS.field}
-                    transform={`translate(300,${midY + h + 4}) rotate(${nLeft ? 0 : 180})`}
+                    transform={`translate(300,${midY + h + 3}) rotate(${nLeft ? 0 : 180})`}
                   />
                 </g>
               ))}
             </g>
           )}
 
-          {/* Core tube */}
-          <rect
-            x={leftX - 8}
-            y={midY - coilH / 2}
-            width={rightX - leftX + 16}
-            height={coilH}
-            rx={10}
-            fill="var(--bg-elevated)"
-            stroke="var(--border-strong)"
-            strokeWidth={2}
+          {/* 1. Back (dashed) segments of the single continuous helical wire */}
+          <CoilBackLayer
+            geo={coil2D}
+            strokeColor={wireStroke}
+            strokeWidth={state.mode === 'single' ? 4.2 : 3.4}
           />
 
-          {/* Coil front windings + directional arrows */}
-          {Array.from({ length: turns }).map((_, i) => {
-            const x =
-              turns === 1
-                ? 300
-                : leftX + 12 + (i / (turns - 1)) * (rightX - leftX - 24);
-            return (
-              <g key={i}>
-                <line
-                  x1={x}
-                  y1={midY - coilH / 2 - 4}
-                  x2={x}
-                  y2={midY + coilH / 2 + 4}
-                  stroke={PHYSICS_COLORS.current}
-                  strokeWidth={5}
-                  strokeLinecap="round"
-                />
-                {state.switchClosed && (
-                  <polygon
-                    points="0,-9 -6,5 6,5"
-                    fill="#FEF08A"
-                    transform={`translate(${x},${midY}) rotate(${frontUp ? 0 : 180})`}
-                  />
-                )}
-              </g>
-            );
-          })}
+          {/* 2. Translucent core cylinder (for multi-turn & solenoid to clarify front solid vs back dashed) */}
+          {state.mode !== 'single' && (
+            <rect
+              x={leftX}
+              y={midY - halfH + 3}
+              width={rightX - leftX}
+              height={(halfH - 3) * 2}
+              rx={10}
+              fill={theme === 'light' ? 'rgba(226, 232, 240, 0.72)' : 'rgba(30, 41, 59, 0.76)'}
+              stroke="var(--border-strong)"
+              strokeWidth={1.8}
+            />
+          )}
 
-          {/* Leads & Battery below */}
+          {/* 3. Front (solid) segments + detached tangent current arrows */}
+          <CoilFrontLayer
+            geo={coil2D}
+            strokeColor={wireStroke}
+            arrowColor={arrowColor}
+            currentDir={state.switchClosed ? (frontUp ? 'up' : 'down') : 'none'}
+            strokeWidth={state.mode === 'single' ? 4.8 : 4.2}
+          />
+
+          {/* 4. Continuous Leads connecting coil ends directly to Battery '+' and '−' */}
           <path
-            d={`M ${leftX + 12} ${midY + coilH / 2 + 4} L ${leftX + 12} 310 L 265 310 M 335 310 L ${rightX - 12} 310 L ${rightX - 12} ${midY + coilH / 2 + 4}`}
+            d={leftLeadPath}
             fill="none"
-            stroke={PHYSICS_COLORS.copper}
-            strokeWidth={3.5}
+            stroke={wireStroke}
+            strokeWidth={3.8}
+            strokeLinecap="round"
+            strokeLinejoin="round"
           />
-          <rect x={265} y={294} width={70} height={32} rx={5} fill="#1e293b" stroke="#64748b" strokeWidth={2} />
+          {state.switchClosed ? (
+            <path
+              d={rightLeadClosedPath}
+              fill="none"
+              stroke={wireStroke}
+              strokeWidth={3.8}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          ) : (
+            <>
+              {/* Clear open-switch break on right lead when powered off */}
+              <path
+                d={`M 335 ${batY} L ${dropRightX.toFixed(1)} ${batY} L ${dropRightX.toFixed(1)} ${batY - 22}`}
+                fill="none"
+                stroke={wireStroke}
+                strokeWidth={3.8}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <path
+                d={rightLeadUpperOpenPath}
+                fill="none"
+                stroke={wireStroke}
+                strokeWidth={3.8}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <line
+                x1={dropRightX}
+                y1={batY - 22}
+                x2={dropRightX + 18}
+                y2={batY - 48}
+                stroke="#f59e0b"
+                strokeWidth={3.2}
+                strokeLinecap="round"
+              />
+              <circle cx={dropRightX} cy={batY - 22} r={3.5} fill="#cbd5e1" />
+              <circle cx={dropRightX} cy={batY - 52} r={3.5} fill="#cbd5e1" />
+            </>
+          )}
+
+          {/* Detached current arrows beside left & right leads (clearly showing + -> coil -> -) */}
+          {state.switchClosed && (
+            <g>
+              {/* Left vertical lead arrow (offset outside left) */}
+              <g transform={`translate(${(dropLeftX - 15).toFixed(1)},${(((dropLeftX < leadLeftX ? stepY : leadBottomY) + batY) * 0.5).toFixed(1)}) rotate(${leftLeadAngle})`}>
+                <line x1={-10} y1={0} x2={5} y2={0} stroke={arrowColor} strokeWidth={2.4} strokeLinecap="round" />
+                <polygon points="10,0 1,-4.8 1,4.8" fill={arrowColor} />
+              </g>
+              {/* Right vertical lead arrow (offset outside right) */}
+              <g transform={`translate(${(dropRightX + 15).toFixed(1)},${(((dropRightX > leadRightX ? stepY : leadBottomY) + batY) * 0.5).toFixed(1)}) rotate(${rightLeadAngle})`}>
+                <line x1={-10} y1={0} x2={5} y2={0} stroke={arrowColor} strokeWidth={2.4} strokeLinecap="round" />
+                <polygon points="10,0 1,-4.8 1,4.8" fill={arrowColor} />
+              </g>
+              {/* Bottom horizontal lead arrows */}
+              {265 - dropLeftX > 28 && (
+                <g transform={`translate(${((dropLeftX + 265) * 0.5).toFixed(1)},${batY + 15}) rotate(${bottomLeftAngle})`}>
+                  <line x1={-9} y1={0} x2={5} y2={0} stroke={arrowColor} strokeWidth={2.2} strokeLinecap="round" />
+                  <polygon points="9,0 1,-4.2 1,4.2" fill={arrowColor} />
+                </g>
+              )}
+              {dropRightX - 335 > 28 && (
+                <g transform={`translate(${((335 + dropRightX) * 0.5).toFixed(1)},${batY + 15}) rotate(${bottomRightAngle})`}>
+                  <line x1={-9} y1={0} x2={5} y2={0} stroke={arrowColor} strokeWidth={2.2} strokeLinecap="round" />
+                  <polygon points="9,0 1,-4.2 1,4.2" fill={arrowColor} />
+                </g>
+              )}
+            </g>
+          )}
+
+          {/* Battery cell */}
+          <rect x={265} y={batY - 16} width={70} height={32} rx={5} fill="#1e293b" stroke="#64748b" strokeWidth={2} />
           <text
-            x={state.batteryPolarity === 1 ? 280 : 320}
-            y={316}
+            x={state.batteryPolarity === 1 ? 281 : 319}
+            y={batY + 6}
             textAnchor="middle"
             fill="#FBBF24"
             fontWeight={800}
@@ -434,8 +539,8 @@ export const Unit04Solenoid: React.FC<UnitCommonProps> = ({
             +
           </text>
           <text
-            x={state.batteryPolarity === 1 ? 320 : 280}
-            y={316}
+            x={state.batteryPolarity === 1 ? 319 : 281}
+            y={batY + 6}
             textAnchor="middle"
             fill="#CBD5E1"
             fontWeight={800}
@@ -443,6 +548,14 @@ export const Unit04Solenoid: React.FC<UnitCommonProps> = ({
           >
             −
           </text>
+
+          {/* Wire continuity legend cue (solid front / dashed back) */}
+          <g transform="translate(300, 344)">
+            <line x1={-96} y1={0} x2={-70} y2={0} stroke={wireStroke} strokeWidth={3.5} strokeLinecap="round" />
+            <text x={-64} y={4} fill="var(--text-secondary)" fontSize={12}>正面實線</text>
+            <line x1={12} y1={0} x2={38} y2={0} stroke={wireStroke} strokeWidth={3} strokeDasharray="5 4" strokeLinecap="round" />
+            <text x={44} y={4} fill="var(--text-secondary)" fontSize={12}>背面虛線</text>
+          </g>
 
           {/* N / S Pole Labels */}
           {showPoles && state.switchClosed && !hidePoles && (
@@ -461,12 +574,12 @@ export const Unit04Solenoid: React.FC<UnitCommonProps> = ({
           {/* Left & Right End-Face Reading Insets */}
           {state.switchClosed && (
             <>
-              <g transform="translate(88, 345)">
-                <circle r={34} fill="var(--bg-surface)" stroke={PHYSICS_COLORS.current} strokeWidth={3} />
+              <g transform="translate(86, 340)">
+                <circle r={34} fill="var(--bg-surface)" stroke={arrowColor} strokeWidth={3} />
                 <text y={-42} textAnchor="middle" fill="var(--text-secondary)" fontSize={12}>
                   從左端面看
                 </text>
-                <text y={6} textAnchor="middle" fill={hidePoles ? '#fbbf24' : '#fff'} fontWeight={800} fontSize={15}>
+                <text y={6} textAnchor="middle" fill={hidePoles ? '#fbbf24' : 'var(--text-primary)'} fontWeight={800} fontSize={15}>
                   {analysis.leftEndSense === 'CCW' ? '逆時針' : '順時針'}
                 </text>
                 <text y={24} textAnchor="middle" fill={nLeft ? PHYSICS_COLORS.poleN : PHYSICS_COLORS.poleS} fontWeight={800} fontSize={13}>
@@ -474,12 +587,12 @@ export const Unit04Solenoid: React.FC<UnitCommonProps> = ({
                 </text>
               </g>
 
-              <g transform="translate(512, 345)">
-                <circle r={34} fill="var(--bg-surface)" stroke={PHYSICS_COLORS.current} strokeWidth={3} />
+              <g transform="translate(514, 340)">
+                <circle r={34} fill="var(--bg-surface)" stroke={arrowColor} strokeWidth={3} />
                 <text y={-42} textAnchor="middle" fill="var(--text-secondary)" fontSize={12}>
                   從右端面看
                 </text>
-                <text y={6} textAnchor="middle" fill={hidePoles ? '#fbbf24' : '#fff'} fontWeight={800} fontSize={15}>
+                <text y={6} textAnchor="middle" fill={hidePoles ? '#fbbf24' : 'var(--text-primary)'} fontWeight={800} fontSize={15}>
                   {analysis.rightEndSense === 'CCW' ? '逆時針' : '順時針'}
                 </text>
                 <text y={24} textAnchor="middle" fill={nLeft ? PHYSICS_COLORS.poleS : PHYSICS_COLORS.poleN} fontWeight={800} fontSize={13}>
@@ -494,8 +607,10 @@ export const Unit04Solenoid: React.FC<UnitCommonProps> = ({
   };
 
   return (
-    <div className="em-workspace">
-      <div className="em-stage">
+    <UnitWorkspaceLayout
+      controlsAriaLabel="螺線型線圈操作區"
+      stage={
+        <>
         <div className="em-stage-top-left">
           <span className="em-legend-chip em-chip-i">
             <span className="em-dot" style={{ background: PHYSICS_COLORS.current }} />
@@ -511,31 +626,30 @@ export const Unit04Solenoid: React.FC<UnitCommonProps> = ({
           )}
         </div>
 
-        {viewDim === '3d' && (
-          <div className="em-stage-top-right">
-            {(
-              [
-                ['iso', '立體'],
-                ['side', '側面'],
-                ['leftEnd', '左端面'],
-                ['rightEnd', '右端面'],
-                ...(showRightHand ? ([['hand', '手勢視角']] as const) : []),
-              ] as const
-            ).map(([k, label]) => (
-              <button
-                key={k}
-                type="button"
-                className={`em-cam-btn ${camKey === k ? 'is-active' : ''}`}
-                onClick={() => {
-                  setCamKey(k);
-                  setCamTrigger((t) => t + 1);
-                }}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        )}
+        <div className="em-stage-top-right">
+          {(
+            [
+              ['iso', '立體'],
+              ['side', '側面'],
+              ['leftEnd', '左端面'],
+              ['rightEnd', '右端面'],
+              ...(showRightHand ? ([['hand', '手勢視角']] as const) : []),
+            ] as const
+          ).map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              disabled={viewDim === '2d'}
+              className={`em-cam-btn ${viewDim === '3d' && camKey === k ? 'is-active' : ''}`}
+              onClick={() => {
+                setCamKey(k);
+                setCamTrigger((t) => t + 1);
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
 
         {viewDim === '3d' ? (
           <ThreeViewport
@@ -588,9 +702,10 @@ export const Unit04Solenoid: React.FC<UnitCommonProps> = ({
           label="磁場與 N/S 磁極"
           onReveal={onRevealPrediction}
         />
-      </div>
-
-      <aside className="em-controls" aria-label="螺線型線圈操作區">
+        </>
+      }
+      controls={
+        <>
         <div className="em-ctrl-group">
           <div className="em-ctrl-label">循序探索模型</div>
           <div className="em-seg">
@@ -665,6 +780,7 @@ export const Unit04Solenoid: React.FC<UnitCommonProps> = ({
           <div className="em-btn-row">
             <button
               type="button"
+              disabled={viewDim === '2d'}
               className={`em-btn ${traceCurrent ? 'is-on' : ''}`}
               onClick={() => setTraceCurrent((v) => !v)}
             >
@@ -699,6 +815,7 @@ export const Unit04Solenoid: React.FC<UnitCommonProps> = ({
           <input
             type="range"
             className="em-range"
+            disabled={viewDim === '2d'}
             min={0}
             max={355}
             step={5}
@@ -726,6 +843,7 @@ export const Unit04Solenoid: React.FC<UnitCommonProps> = ({
             </button>
             <button
               type="button"
+              disabled={viewDim === '2d'}
               className={`em-toggle-pill ${showRightHand ? 'is-active' : ''}`}
               onClick={() => setShowRightHand((v) => !v)}
             >
@@ -733,7 +851,8 @@ export const Unit04Solenoid: React.FC<UnitCommonProps> = ({
             </button>
           </div>
         </div>
-      </aside>
-    </div>
+        </>
+      }
+    />
   );
 };

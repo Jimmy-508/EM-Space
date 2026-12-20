@@ -11,6 +11,7 @@ import {
 import { PHYSICS_COLORS } from '../physics/constants';
 import { CameraPreset, ThreeViewport } from './ThreeViewport';
 import { PredictionOverlay } from './PredictionOverlay';
+import { UnitWorkspaceLayout } from './UnitWorkspaceLayout';
 import {
   createVectorArrow3D,
   getArrowColorHex,
@@ -50,7 +51,7 @@ export const InductionGeneratorPanel: React.FC<InductionGeneratorPanelProps> = (
   const [rotationDir, setRotationDir] = useState<1 | -1>(DEFAULT_AC_GENERATOR_STATE.rotationDir);
   const [speedLevel, setSpeedLevel] = useState(DEFAULT_AC_GENERATOR_STATE.speedLevel);
   const [slowMotion, setSlowMotion] = useState(DEFAULT_AC_GENERATOR_STATE.slowMotion);
-  const [showField, setShowField] = useState(true);
+  const [showField, setShowField] = useState(false);
   const [showCurrent, setShowCurrent] = useState(true);
   const [showWaveform, setShowWaveform] = useState(true);
   const [camKey, setCamKey] = useState('iso');
@@ -85,7 +86,7 @@ export const InductionGeneratorPanel: React.FC<InductionGeneratorPanelProps> = (
     setRotationDir(DEFAULT_AC_GENERATOR_STATE.rotationDir);
     setSpeedLevel(DEFAULT_AC_GENERATOR_STATE.speedLevel);
     setSlowMotion(false);
-    setShowField(true);
+    setShowField(false);
     setShowCurrent(true);
     setShowWaveform(true);
     setDisplayTheta(0);
@@ -455,39 +456,34 @@ export const InductionGeneratorPanel: React.FC<InductionGeneratorPanelProps> = (
     return evaluateACGenerator(displayTheta, omega);
   }, [displayTheta, running, rotationDir, speedLevel, slowMotion]);
 
-  const renderWaveformOverlay = () => {
+  const renderWaveformDock = () => {
     if (!showWaveform || hideCurrent || viewDim === 'compareMotor') return null;
-    const w = 210;
-    const h = 68;
+    const w = 360;
+    const h = 64;
     const midY = h / 2;
     const pts = waveHistory
       .map((val, i) => {
         const x = (i / (waveHistory.length - 1)) * w;
-        const y = midY - (val / 105) * (midY - 6);
+        const y = midY - (val / 108) * (midY - 7);
         return `${i === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`;
       })
       .join(' ');
+    const signedText = displayCurrent > 0 ? `+${displayCurrent}` : `${displayCurrent}`;
     return (
-      <div
-        className="em-waveform-overlay"
-        style={{
-          position: 'absolute',
-          bottom: 44,
-          right: 10,
-          background: 'rgba(10, 13, 20, 0.86)',
-          border: '1px solid var(--border-subtle)',
-          borderRadius: 8,
-          padding: '4px 8px',
-          zIndex: 10,
-          pointerEvents: 'none',
-        }}
-      >
-        <div style={{ fontSize: 11, color: 'var(--color-current)', fontWeight: 700, marginBottom: 2 }}>
-          感應電流波形（模擬）
+      <div className="em-gen-waveform-dock" aria-label="感應電流波形顯示區">
+        <div className="em-gen-waveform-meta">
+          <span style={{ color: 'var(--color-current)', fontWeight: 700 }}>
+            感應電流波形（模擬）
+          </span>
+          <span style={{ color: 'var(--text-secondary)', fontVariantNumeric: 'tabular-nums' }}>
+            I = {signedText}
+          </span>
         </div>
-        <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`}>
-          <line x1={0} y1={midY} x2={w} y2={midY} stroke="#475569" strokeDasharray="3 3" strokeWidth={1} />
-          <path d={pts} fill="none" stroke={PHYSICS_COLORS.current} strokeWidth={2.2} />
+        <svg className="em-gen-waveform-svg" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none">
+          <line x1={0} y1={midY} x2={w} y2={midY} stroke="#475569" strokeDasharray="4 4" strokeWidth={1.1} />
+          <line x1={0} y1={8} x2={w} y2={8} stroke="#334155" strokeOpacity={0.35} strokeWidth={0.8} />
+          <line x1={0} y1={h - 8} x2={w} y2={h - 8} stroke="#334155" strokeOpacity={0.35} strokeWidth={0.8} />
+          <path d={pts} fill="none" stroke={PHYSICS_COLORS.current} strokeWidth={2.4} strokeLinejoin="round" strokeLinecap="round" />
         </svg>
       </div>
     );
@@ -627,110 +623,119 @@ export const InductionGeneratorPanel: React.FC<InductionGeneratorPanelProps> = (
   );
 
   return (
-    <>
-      <div className="em-stage">
-        {viewDim !== 'compareMotor' && (
-          <div className="em-stage-top-left">
-            <span className="em-legend-chip em-chip-i">
-              <span className="em-dot" style={{ background: PHYSICS_COLORS.current }} />I 感應電流
-            </span>
-            <span className="em-legend-chip em-chip-b">
-              <span className="em-dot" style={{ background: PHYSICS_COLORS.field }} />B 磁場（N→S）
-            </span>
-          </div>
-        )}
-
-        {viewDim === '3d' && (
-          <div className="em-stage-top-right">
-            {(
-              [
-                ['iso', '立體'],
-                ['front', '正面'],
-                ['rings', '特寫雙集電環'],
-              ] as const
-            ).map(([k, label]) => (
-              <button
-                key={k}
-                type="button"
-                className={`em-cam-btn ${camKey === k ? 'is-active' : ''}`}
-                onClick={() => {
-                  setCamKey(k);
-                  setCamTrigger((t) => t + 1);
-                }}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        )}
-
-        {viewDim === '3d' ? (
-          <ThreeViewport
-            theme={theme}
-            paused={paused}
-            cameraPreset={GEN_CAM_PRESETS[camKey]}
-            cameraTrigger={camTrigger}
-            onDoubleReset={onRequestReset}
-            fallback2D={render2DGeneratorSVG()}
-            onInit={({ scene }) => {
-              const grp = new THREE.Group();
-              scene.add(grp);
-              rootRef.current = grp;
-              rebuildScene(grp);
-              return {
-                onFrame: (dt) => {
-                  if (genRef.current.running) {
-                    genRef.current = stepACGenerator(genRef.current, dt);
-                  } else {
-                    manualOmegaRef.current *= Math.max(0, 1 - dt * 8);
-                    if (Math.abs(manualOmegaRef.current) < 0.8) manualOmegaRef.current = 0;
-                  }
-                  const omega = genRef.current.running
-                    ? getGeneratorAngularSpeed(genRef.current)
-                    : manualOmegaRef.current;
-                  const frame = syncVisuals(genRef.current.thetaDeg, omega, dt);
-                  uiAccRef.current += dt;
-                  if (uiAccRef.current >= 0.06) {
-                    uiAccRef.current = 0;
-                    setDisplayTheta(Math.round(frame.thetaDeg));
-                    setDisplayCurrent(Math.round(frame.inducedCurrent));
-                    setWaveHistory((h) => [...h.slice(1), frame.inducedCurrent]);
-                  }
-                },
-                onCleanup: () => {
-                  rootRef.current = null;
-                  rotorRef.current = null;
-                  galvoNeedleRef.current = null;
-                  arrowIARef.current = null;
-                  arrowIBRef.current = null;
-                },
-              };
-            }}
-          />
-        ) : viewDim === '2d' ? (
-          render2DGeneratorSVG()
+    <UnitWorkspaceLayout
+      controlsAriaLabel="發電機原理操作區"
+      stage={
+        viewDim === 'compareMotor' ? (
+          <>
+            {renderMotorVsGeneratorComparison()}
+            <PredictionOverlay
+              prediction={prediction}
+              label="感應電流與波形"
+              onReveal={onRevealPrediction}
+            />
+          </>
         ) : (
-          renderMotorVsGeneratorComparison()
-        )}
+          <>
+            <div className="em-gen-model-area">
+              <div className="em-stage-top-left">
+                <span className="em-legend-chip em-chip-i">
+                  <span className="em-dot" style={{ background: PHYSICS_COLORS.current }} />I 感應電流
+                </span>
+                <span className="em-legend-chip em-chip-b">
+                  <span className="em-dot" style={{ background: PHYSICS_COLORS.field }} />B 磁場（N→S）
+                </span>
+              </div>
 
-        {renderWaveformOverlay()}
+              <div className="em-stage-top-right">
+                {(
+                  [
+                    ['iso', '立體'],
+                    ['front', '正面'],
+                    ['rings', '特寫雙集電環'],
+                  ] as const
+                ).map(([k, label]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    disabled={viewDim === '2d'}
+                    className={`em-cam-btn ${viewDim === '3d' && camKey === k ? 'is-active' : ''}`}
+                    onClick={() => {
+                      setCamKey(k);
+                      setCamTrigger((t) => t + 1);
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
 
-        {viewDim !== 'compareMotor' && (
-          <div className="em-stage-bottom-left">
-            <span className="em-status-pill">
-              {hideCurrent ? '感應電流方向已隱藏（請先預測）' : liveFrame.phaseLabelZh}
-            </span>
-          </div>
-        )}
+              {viewDim === '3d' ? (
+                <ThreeViewport
+                  theme={theme}
+                  paused={paused}
+                  cameraPreset={GEN_CAM_PRESETS[camKey]}
+                  cameraTrigger={camTrigger}
+                  onDoubleReset={onRequestReset}
+                  fallback2D={render2DGeneratorSVG()}
+                  onInit={({ scene }) => {
+                    const grp = new THREE.Group();
+                    scene.add(grp);
+                    rootRef.current = grp;
+                    rebuildScene(grp);
+                    return {
+                      onFrame: (dt) => {
+                        if (genRef.current.running) {
+                          genRef.current = stepACGenerator(genRef.current, dt);
+                        } else {
+                          manualOmegaRef.current *= Math.max(0, 1 - dt * 8);
+                          if (Math.abs(manualOmegaRef.current) < 0.8) manualOmegaRef.current = 0;
+                        }
+                        const omega = genRef.current.running
+                          ? getGeneratorAngularSpeed(genRef.current)
+                          : manualOmegaRef.current;
+                        const frame = syncVisuals(genRef.current.thetaDeg, omega, dt);
+                        uiAccRef.current += dt;
+                        if (uiAccRef.current >= 0.06) {
+                          uiAccRef.current = 0;
+                          setDisplayTheta(Math.round(frame.thetaDeg));
+                          setDisplayCurrent(Math.round(frame.inducedCurrent));
+                          setWaveHistory((h) => [...h.slice(1), frame.inducedCurrent]);
+                        }
+                      },
+                      onCleanup: () => {
+                        rootRef.current = null;
+                        rotorRef.current = null;
+                        galvoNeedleRef.current = null;
+                        arrowIARef.current = null;
+                        arrowIBRef.current = null;
+                      },
+                    };
+                  }}
+                />
+              ) : (
+                render2DGeneratorSVG()
+              )}
 
-        <PredictionOverlay
-          prediction={prediction}
-          label="感應電流與波形"
-          onReveal={onRevealPrediction}
-        />
-      </div>
+              <div className="em-stage-bottom-left">
+                <span className="em-status-pill">
+                  {hideCurrent ? '感應電流方向已隱藏（請先預測）' : liveFrame.phaseLabelZh}
+                </span>
+              </div>
 
-      <aside className="em-controls" aria-label="發電機原理操作區">
+              <PredictionOverlay
+                prediction={prediction}
+                label="感應電流與波形"
+                onReveal={onRevealPrediction}
+              />
+            </div>
+
+            {renderWaveformDock()}
+          </>
+        )
+      }
+      controls={
+        <>
         {modeSwitcher}
         <div className="em-ctrl-group">
           <div className="em-ctrl-label">視圖與比較</div>
@@ -873,7 +878,8 @@ export const InductionGeneratorPanel: React.FC<InductionGeneratorPanelProps> = (
             </div>
           </>
         )}
-      </aside>
-    </>
+        </>
+      }
+    />
   );
 };

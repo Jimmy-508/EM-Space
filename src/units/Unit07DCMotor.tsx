@@ -10,6 +10,7 @@ import {
 import { PHYSICS_COLORS } from '../physics/constants';
 import { CameraPreset, ThreeViewport } from '../components/ThreeViewport';
 import { PredictionOverlay } from '../components/PredictionOverlay';
+import { UnitWorkspaceLayout } from '../components/UnitWorkspaceLayout';
 import {
   createBattery3D,
   createVectorArrow3D,
@@ -495,8 +496,10 @@ export const Unit07DCMotor: React.FC<UnitCommonProps> = ({
   };
 
   return (
-    <div className="em-workspace">
-      <div className="em-stage">
+    <UnitWorkspaceLayout
+      controlsAriaLabel="電動機操作區"
+      stage={
+        <>
         <div className="em-stage-top-left">
           <span className="em-legend-chip em-chip-i">
             <span className="em-dot" style={{ background: PHYSICS_COLORS.current }} />I 線圈電流
@@ -581,9 +584,10 @@ export const Unit07DCMotor: React.FC<UnitCommonProps> = ({
           label="線圈受力與轉向"
           onReveal={onRevealPrediction}
         />
-      </div>
-
-      <aside className="em-controls" aria-label="電動機操作區">
+        </>
+      }
+      controls={
+        <>
         <div className="em-ctrl-group">
           <div className="em-ctrl-label">馬達運轉控制</div>
           <div className="em-btn-row">
@@ -716,7 +720,8 @@ export const Unit07DCMotor: React.FC<UnitCommonProps> = ({
             </div>
           </div>
         )}
-      </aside>
-    </div>
+        </>
+      }
+    />
   );
 };

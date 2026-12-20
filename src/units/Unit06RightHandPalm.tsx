@@ -12,6 +12,7 @@ import { CARDINAL_LABELS_ZH, CARDINAL_SHORT_ZH, CardinalDir } from '../physics/v
 import { PHYSICS_COLORS } from '../physics/constants';
 import { CameraPreset, ThreeViewport } from '../components/ThreeViewport';
 import { PredictionOverlay } from '../components/PredictionOverlay';
+import { UnitWorkspaceLayout } from '../components/UnitWorkspaceLayout';
 import {
   createVectorArrow3D,
   getArrowColorHex,
@@ -564,7 +565,7 @@ export const Unit06RightHandPalm: React.FC<UnitCommonProps> = ({
 
           {(!state.switchClosed || result.forceMagnitude === 0) && !hideForce && (
             <text x={cx} y={298} textAnchor="middle" fill="var(--text-secondary)" fontWeight={700} fontSize={14}>
-              {!state.switchClosed ? '未通電：無磁力（F = 0）' : '電流與磁場平行／反平行：磁力為零（F = 0）'}
+              {!state.switchClosed ? '未通電：無磁力（F = 0）' : '電流與磁場平行（同向或反向）：磁力為零（F = 0）'}
             </text>
           )}
         </svg>
@@ -609,8 +610,10 @@ export const Unit06RightHandPalm: React.FC<UnitCommonProps> = ({
   };
 
   return (
-    <div className="em-workspace">
-      <div className="em-stage">
+    <UnitWorkspaceLayout
+      controlsAriaLabel="右手開掌定則操作區"
+      stage={
+        <>
         <div className="em-stage-top-left">
           <span className="em-legend-chip em-chip-i">
             <span className="em-dot" style={{ background: PHYSICS_COLORS.current }} />I 電流（拇指）
@@ -623,7 +626,7 @@ export const Unit06RightHandPalm: React.FC<UnitCommonProps> = ({
           </span>
         </div>
 
-        {subMode === 'lab' && viewDim === '3d' && (
+        {subMode === 'lab' && (
           <div className="em-stage-top-right">
             {(
               [
@@ -636,7 +639,8 @@ export const Unit06RightHandPalm: React.FC<UnitCommonProps> = ({
               <button
                 key={k}
                 type="button"
-                className={`em-cam-btn ${camKey === k ? 'is-active' : ''}`}
+                disabled={viewDim !== '3d'}
+                className={`em-cam-btn ${viewDim === '3d' && camKey === k ? 'is-active' : ''}`}
                 onClick={() => {
                   if (k === 'hand') {
                     const c = handWorldCenterRef.current;
@@ -704,7 +708,7 @@ export const Unit06RightHandPalm: React.FC<UnitCommonProps> = ({
                 : !state.switchClosed
                   ? '斷電：無電流，導線不受此磁力（F = 0）'
                   : result.forceMagnitude === 0
-                    ? '導線與磁場平行／反平行：磁力為零（F = 0）'
+                    ? '導線與磁場平行（同向或反向）：磁力為零（F = 0）'
                     : result.isPerpendicularForHand
                       ? `I ⟂ B（垂直最大磁力）｜受力 F：${result.cardinalF ? CARDINAL_LABELS_ZH[result.cardinalF] : '垂直於 I 與 B'}`
                       : `斜交夾角 ${Math.round(result.angleIBDeg)}°：磁力減弱為最大值的 ${Math.round(result.sinTheta * 100)}%（以箭頭呈現）`}
@@ -719,9 +723,10 @@ export const Unit06RightHandPalm: React.FC<UnitCommonProps> = ({
             onReveal={onRevealPrediction}
           />
         )}
-      </div>
-
-      <aside className="em-controls" aria-label="右手開掌定則操作區">
+        </>
+      }
+      controls={
+        <>
         <div className="em-ctrl-group">
           <div className="em-ctrl-label">功能切換</div>
           <div className="em-seg">
@@ -759,6 +764,7 @@ export const Unit06RightHandPalm: React.FC<UnitCommonProps> = ({
                 </button>
                 <button
                   type="button"
+                  disabled={viewDim === '2d'}
                   className={`em-seg-btn ${viewDim === 'handFocus' ? 'is-active' : ''}`}
                   onClick={() => setViewDim('handFocus')}
                 >
@@ -824,26 +830,26 @@ export const Unit06RightHandPalm: React.FC<UnitCommonProps> = ({
                 <button
                   type="button"
                   className={`em-btn ${state.wireAngleDeg === 0 ? 'is-active' : ''}`}
-                  style={{ whiteSpace: 'nowrap', fontSize: '0.9em' }}
+                  style={{ whiteSpace: 'nowrap', fontSize: '0.86em', padding: '6px 6px' }}
                   onClick={() => setState((s) => ({ ...s, wireAngleDeg: 0 }))}
                 >
-                  0° 平行
+                  0° 同向平行
                 </button>
                 <button
                   type="button"
                   className={`em-btn ${state.wireAngleDeg === 90 ? 'is-active' : ''}`}
-                  style={{ whiteSpace: 'nowrap', fontSize: '0.9em' }}
+                  style={{ whiteSpace: 'nowrap', fontSize: '0.86em', padding: '6px 6px' }}
                   onClick={() => setState((s) => ({ ...s, wireAngleDeg: 90 }))}
                 >
-                  90° 垂直
+                  90° 互相垂直
                 </button>
                 <button
                   type="button"
                   className={`em-btn ${state.wireAngleDeg === 180 ? 'is-active' : ''}`}
-                  style={{ whiteSpace: 'nowrap', fontSize: '0.9em' }}
+                  style={{ whiteSpace: 'nowrap', fontSize: '0.86em', padding: '6px 6px' }}
                   onClick={() => setState((s) => ({ ...s, wireAngleDeg: 180 }))}
                 >
-                  180° 反向
+                  180° 反向平行
                 </button>
               </div>
             </div>
@@ -860,6 +866,7 @@ export const Unit06RightHandPalm: React.FC<UnitCommonProps> = ({
                 </button>
                 <button
                   type="button"
+                  disabled={viewDim === '2d'}
                   className={`em-toggle-pill ${showRightHand ? 'is-active' : ''}`}
                   onClick={() => setShowRightHand((v) => !v)}
                 >
@@ -936,7 +943,8 @@ export const Unit06RightHandPalm: React.FC<UnitCommonProps> = ({
             </div>
           </>
         )}
-      </aside>
-    </div>
+        </>
+      }
+    />
   );
 };

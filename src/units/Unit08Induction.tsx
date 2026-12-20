@@ -14,6 +14,12 @@ import { PHYSICS_COLORS } from '../physics/constants';
 import { CameraPreset, ThreeViewport } from '../components/ThreeViewport';
 import { PredictionOverlay } from '../components/PredictionOverlay';
 import { InductionGeneratorPanel } from '../components/InductionGeneratorPanel';
+import { UnitWorkspaceLayout } from '../components/UnitWorkspaceLayout';
+import {
+  buildContinuousCoil2DPaths,
+  CoilBackLayer,
+  CoilFrontLayer,
+} from '../components/ContinuousCoil2DSVG';
 import {
   createBarMagnet3D,
   createClosedFieldLoop3D,
@@ -44,7 +50,7 @@ export const Unit08Induction: React.FC<UnitCommonProps> = ({
   const [exploreMode, setExploreMode] = useState<ExplorationMode>('lab');
   const [viewDim, setViewDim] = useState<'3d' | '2d'>('3d');
   const [lab, setLab] = useState<InductionLabState>(DEFAULT_INDUCTION_LAB_STATE);
-  const [showFieldLines, setShowFieldLines] = useState(true);
+  const [showFieldLines, setShowFieldLines] = useState(false);
   const [showInducedArrows, setShowInducedArrows] = useState(true);
   const [camKey, setCamKey] = useState('iso');
   const [camTrigger, setCamTrigger] = useState(0);
@@ -103,7 +109,7 @@ export const Unit08Induction: React.FC<UnitCommonProps> = ({
     };
     setLab(DEFAULT_INDUCTION_LAB_STATE);
     setAutoMotion('none');
-    setShowFieldLines(true);
+    setShowFieldLines(false);
     setShowInducedArrows(true);
     setLiveCurrent(0);
     setLiveGalvoDeg(0);
@@ -538,19 +544,40 @@ export const Unit08Induction: React.FC<UnitCommonProps> = ({
   };
 
   const render2DLabSVG = () => {
-    const toX = (wx: number) => 300 + wx * 58;
+    const toX = (wx: number) => 300 + wx * 56;
     const magCx = toX(lab.magnetX);
     const coilCx = toX(lab.coilX);
-    const midY = 135;
-    const visTurns = Math.max(5, Math.min(16, Math.round(lab.turns / 3.5)));
-    const cur = hideResult ? 0 : liveCurrent;
-    const gDeg = hideResult ? 0 : liveGalvoDeg;
+    const midY = 128;
+    const halfH = 40;
+    const visTurns = Math.max(5, Math.min(12, Math.round(lab.turns / 4.5)));
+    const coil2D = buildContinuousCoil2DPaths({
+      centerX: coilCx,
+      spanWidth: 140,
+      midY,
+      halfH,
+      turns: visTurns,
+    });
+    const cur = hideResult || !lab.switchClosed ? 0 : liveCurrent;
+    const gDeg = hideResult || !lab.switchClosed ? 0 : liveGalvoDeg;
+    const hasCurrent = showInducedArrows && lab.switchClosed && !hideResult && Math.abs(cur) >= 2;
+    const frontUp = cur > 0;
+    const wireColor = lab.switchClosed ? PHYSICS_COLORS.copper : '#64748b';
+    const arrowColor = theme === 'light' ? '#D97706' : PHYSICS_COLORS.current;
+    const galvoTopY = 228;
+    const leadTermY = 266;
+    const leftLeadX = coil2D.leadLeft.x;
+    const rightLeadX = coil2D.leadRight.x;
+    const leadStartY = coil2D.leadLeft.y;
+    const leftLeadAngle = frontUp ? -90 : 90;
+    const rightLeadAngle = frontUp ? 90 : -90;
+    const nX = lab.magnetPolarity === 1 ? magCx + 32 : magCx - 32;
+    const sX = lab.magnetPolarity === 1 ? magCx - 32 : magCx + 32;
 
     return (
       <div className="em-2d-viewport" onDoubleClick={onRequestReset}>
         <svg
           ref={svg2DRef}
-          viewBox="0 0 600 360"
+          viewBox="0 0 600 370"
           onPointerDown={(e) => {
             e.preventDefault();
             dragging2DRef.current = true;
@@ -574,7 +601,7 @@ export const Unit08Induction: React.FC<UnitCommonProps> = ({
           onDragStart={(e) => e.preventDefault()}
           style={{ cursor: 'ew-resize' }}
         >
-          {/* Magnet field lines in 2D */}
+          {/* Magnet field lines in 2D (OFF by default) */}
           {showFieldLines && (
             <g transform={`translate(${magCx},${midY})`} stroke={PHYSICS_COLORS.field} fill="none" strokeWidth={1.6} opacity={0.62}>
               <ellipse rx={96} ry={46} />
@@ -582,55 +609,157 @@ export const Unit08Induction: React.FC<UnitCommonProps> = ({
             </g>
           )}
 
-          {/* Solenoid coil back layer */}
-          <rect x={coilCx - 64} y={midY - 36} width={128} height={72} rx={8} fill="var(--bg-elevated)" stroke="var(--border-strong)" strokeWidth={2} />
+          {/* 1. Continuous helical coil BACK segments (dashed, behind core & magnet) */}
+          <CoilBackLayer geo={coil2D} strokeColor={wireColor} strokeWidth={3.2} />
 
-          {/* Bar magnet */}
+          {/* 2. Translucent solenoid core cylinder */}
+          <rect
+            x={coil2D.tubeLeft}
+            y={midY - halfH + 3}
+            width={coil2D.tubeRight - coil2D.tubeLeft}
+            height={(halfH - 3) * 2}
+            rx={8}
+            fill={theme === 'light' ? 'rgba(226, 232, 240, 0.52)' : 'rgba(30, 41, 59, 0.56)'}
+            stroke="var(--border-strong)"
+            strokeWidth={1.6}
+          />
+
+          {/* 3. Bar magnet body (inside coil bore so front wires wrap visually around it) */}
           <g transform={`translate(${magCx},${midY})`}>
             <rect x={lab.magnetPolarity === 1 ? 0 : -64} y={-20} width={64} height={40} rx={4} fill={PHYSICS_COLORS.poleN} />
             <rect x={lab.magnetPolarity === 1 ? -64 : 0} y={-20} width={64} height={40} rx={4} fill={PHYSICS_COLORS.poleS} />
-            <text x={lab.magnetPolarity === 1 ? 32 : -32} y={7} textAnchor="middle" fill="#fff" fontWeight={800} fontSize={18}>N</text>
-            <text x={lab.magnetPolarity === 1 ? -32 : 32} y={7} textAnchor="middle" fill="#fff" fontWeight={800} fontSize={18}>S</text>
           </g>
 
-          {/* Coil front windings over magnet */}
-          {Array.from({ length: visTurns }).map((_, i) => {
-            const x = coilCx - 54 + (i / (visTurns - 1)) * 108;
-            return (
-              <g key={i}>
-                <line x1={x} y1={midY - 40} x2={x} y2={midY + 40} stroke={PHYSICS_COLORS.copper} strokeWidth={4.5} strokeLinecap="round" />
-                {showInducedArrows && Math.abs(cur) >= 2 && i % 2 === 0 && (
-                  <polygon
-                    points="0,-8 -5,5 5,5"
-                    fill={PHYSICS_COLORS.current}
-                    transform={`translate(${x},${midY}) rotate(${cur > 0 ? 0 : 180})`}
-                  />
-                )}
-              </g>
-            );
-          })}
-
-          {/* Wires, Switch & Galvanometer */}
-          <path
-            d={`M ${coilCx - 54} ${midY + 40} L ${coilCx - 54} 274 L ${coilCx - 62} 274 M ${coilCx + 62} 274 L ${coilCx + 54} 274 L ${coilCx + 54} ${midY + 40}`}
-            fill="none"
-            stroke={PHYSICS_COLORS.copper}
-            strokeWidth={3}
+          {/* 4. Continuous helical coil FRONT segments (solid) + detached induced current arrows */}
+          <CoilFrontLayer
+            geo={coil2D}
+            strokeColor={wireColor}
+            arrowColor={arrowColor}
+            currentDir={hasCurrent ? (frontUp ? 'up' : 'down') : 'none'}
+            strokeWidth={3.8}
+            arrowOffsetY={-22}
           />
-          {!lab.switchClosed && (
-            <text x={coilCx + 76} y={225} fill="#fbbf24" fontSize={12} fontWeight={700}>開關斷路</text>
+
+          {/* 5. Unoccluded Magnet N / S Pole Badges rendered ABOVE front coil windings */}
+          <g style={{ pointerEvents: 'none' }}>
+            <rect
+              x={nX - 13}
+              y={midY - 12}
+              width={26}
+              height={24}
+              rx={5}
+              fill={PHYSICS_COLORS.poleN}
+              stroke="rgba(255,255,255,0.85)"
+              strokeWidth={1.2}
+            />
+            <text x={nX} y={midY + 6} textAnchor="middle" fill="#fff" fontWeight={800} fontSize={16}>
+              N
+            </text>
+            <rect
+              x={sX - 13}
+              y={midY - 12}
+              width={26}
+              height={24}
+              rx={5}
+              fill={PHYSICS_COLORS.poleS}
+              stroke="rgba(255,255,255,0.85)"
+              strokeWidth={1.2}
+            />
+            <text x={sX} y={midY + 6} textAnchor="middle" fill="#fff" fontWeight={800} fontSize={16}>
+              S
+            </text>
+          </g>
+
+          {/* 6. Continuous left & right leads connecting coil ends to Galvanometer G */}
+          <path
+            d={`M ${leftLeadX.toFixed(1)} ${leadStartY.toFixed(1)} L ${leftLeadX.toFixed(1)} ${leadTermY} L ${(coilCx - 58).toFixed(1)} ${leadTermY}`}
+            fill="none"
+            stroke={wireColor}
+            strokeWidth={3.4}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          {lab.switchClosed ? (
+            <path
+              d={`M ${(coilCx + 58).toFixed(1)} ${leadTermY} L ${rightLeadX.toFixed(1)} ${leadTermY} L ${rightLeadX.toFixed(1)} ${leadStartY.toFixed(1)}`}
+              fill="none"
+              stroke={wireColor}
+              strokeWidth={3.4}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          ) : (
+            <>
+              <path
+                d={`M ${(coilCx + 58).toFixed(1)} ${leadTermY} L ${rightLeadX.toFixed(1)} ${leadTermY} L ${rightLeadX.toFixed(1)} ${leadTermY - 22}`}
+                fill="none"
+                stroke={wireColor}
+                strokeWidth={3.4}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <path
+                d={`M ${rightLeadX.toFixed(1)} ${leadTermY - 52} L ${rightLeadX.toFixed(1)} ${leadStartY.toFixed(1)}`}
+                fill="none"
+                stroke={wireColor}
+                strokeWidth={3.4}
+                strokeLinecap="round"
+              />
+              <line
+                x1={rightLeadX}
+                y1={leadTermY - 22}
+                x2={rightLeadX + 18}
+                y2={leadTermY - 48}
+                stroke="#f59e0b"
+                strokeWidth={3.2}
+                strokeLinecap="round"
+              />
+              <circle cx={rightLeadX} cy={leadTermY - 22} r={3.5} fill="#cbd5e1" />
+              <circle cx={rightLeadX} cy={leadTermY - 52} r={3.5} fill="#cbd5e1" />
+              <text x={rightLeadX + 24} y={leadTermY - 30} fill="#fbbf24" fontSize={12} fontWeight={700}>
+                開關斷路
+              </text>
+            </>
           )}
-          <rect x={coilCx - 62} y={236} width={124} height={78} rx={8} fill="var(--bg-surface)" stroke="var(--border-strong)" strokeWidth={2} />
-          <text x={coilCx} y={254} textAnchor="middle" fill="var(--text-secondary)" fontSize={12} fontWeight={700}>檢流計 G</text>
-          <text x={coilCx - 42} y={272} fill="var(--text-muted)" fontSize={11}>−</text>
-          <text x={coilCx} y={268} textAnchor="middle" fill="var(--text-muted)" fontSize={11}>0</text>
-          <text x={coilCx + 40} y={272} fill="var(--text-muted)" fontSize={11}>+</text>
-          <g transform={`translate(${coilCx},302) rotate(${gDeg})`}>
-            <line x1={0} y1={0} x2={0} y2={-36} stroke={PHYSICS_COLORS.poleN} strokeWidth={3.5} strokeLinecap="round" />
+
+          {/* Detached induced current arrows on left & right galvanometer leads */}
+          {hasCurrent && (
+            <g>
+              <g transform={`translate(${(leftLeadX - 15).toFixed(1)},${((leadStartY + leadTermY) * 0.5).toFixed(1)}) rotate(${leftLeadAngle})`}>
+                <line x1={-9} y1={0} x2={5} y2={0} stroke={arrowColor} strokeWidth={2.4} strokeLinecap="round" />
+                <polygon points="10,0 1,-4.6 1,4.6" fill={arrowColor} />
+              </g>
+              <g transform={`translate(${(rightLeadX + 15).toFixed(1)},${((leadStartY + leadTermY) * 0.5).toFixed(1)}) rotate(${rightLeadAngle})`}>
+                <line x1={-9} y1={0} x2={5} y2={0} stroke={arrowColor} strokeWidth={2.4} strokeLinecap="round" />
+                <polygon points="10,0 1,-4.6 1,4.6" fill={arrowColor} />
+              </g>
+            </g>
+          )}
+
+          {/* Galvanometer G */}
+          <rect x={coilCx - 58} y={galvoTopY} width={116} height={82} rx={8} fill="var(--bg-surface)" stroke="var(--border-strong)" strokeWidth={2} />
+          <text x={coilCx} y={galvoTopY + 18} textAnchor="middle" fill="var(--text-secondary)" fontSize={12} fontWeight={700}>
+            檢流計 G
+          </text>
+          <text x={coilCx - 42} y={galvoTopY + 35} fill="var(--text-muted)" fontSize={11}>−</text>
+          <text x={coilCx} y={galvoTopY + 31} textAnchor="middle" fill="var(--text-muted)" fontSize={11}>0</text>
+          <text x={coilCx + 40} y={galvoTopY + 35} fill="var(--text-muted)" fontSize={11}>+</text>
+          <g transform={`translate(${coilCx},${galvoTopY + 66}) rotate(${gDeg})`}>
+            <line x1={0} y1={0} x2={0} y2={-35} stroke={PHYSICS_COLORS.poleN} strokeWidth={3.5} strokeLinecap="round" />
             <circle r={4} fill="#fbbf24" />
           </g>
+          <text x={coilCx} y={galvoTopY + 78} textAnchor="middle" fill={arrowColor} fontSize={11} fontWeight={700}>
+            {hideResult ? '—' : `I = ${cur > 0 ? `+${cur}` : cur}`}
+          </text>
 
-          <text x={300} y={346} textAnchor="middle" fill="var(--text-secondary)" fontSize={13}>
+          {/* Wire legend & drag hint */}
+          <g transform="translate(300, 330)">
+            <line x1={-94} y1={0} x2={-70} y2={0} stroke={wireColor} strokeWidth={3.2} strokeLinecap="round" />
+            <text x={-64} y={4} fill="var(--text-secondary)" fontSize={11.5}>正面實線</text>
+            <line x1={12} y1={0} x2={36} y2={0} stroke={wireColor} strokeWidth={2.8} strokeDasharray="5 4" strokeLinecap="round" />
+            <text x={42} y={4} fill="var(--text-secondary)" fontSize={11.5}>背面虛線</text>
+          </g>
+          <text x={300} y={356} textAnchor="middle" fill="var(--text-secondary)" fontSize={13}>
             左右拖曳{lab.moveTarget === 'magnet' ? '棒形磁鐵' : '螺線管線圈'}觀察檢流計即時偏轉（停止移動立即歸零）
           </text>
         </svg>
@@ -644,9 +773,16 @@ export const Unit08Induction: React.FC<UnitCommonProps> = ({
     liveI: number
   ) => {
     const peak = evaluateComparePeak(side);
-    const visTurns = Math.max(5, Math.min(16, Math.round(side.turns / 3.2)));
+    const visTurns = Math.max(5, Math.min(12, Math.round(side.turns / 4.2)));
     const gDeg = hideResult ? 0 : (liveI / 100) * 52;
     const mx = 160 + magX * 32;
+    const cmpCoil = buildContinuousCoil2DPaths({
+      centerX: 160,
+      spanWidth: 68,
+      midY: 55,
+      halfH: 25,
+      turns: visTurns,
+    });
     return (
       <div className="em-compare-panel">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -656,19 +792,43 @@ export const Unit08Induction: React.FC<UnitCommonProps> = ({
           </span>
         </div>
         <svg viewBox="0 0 320 190" style={{ width: '100%', height: 'auto' }}>
-          <rect x={122} y={32} width={76} height={46} rx={6} fill="var(--bg-elevated)" stroke="var(--border-strong)" />
-          {/* Bar magnet */}
+          <CoilBackLayer geo={cmpCoil} strokeColor={PHYSICS_COLORS.copper} strokeWidth={2.4} />
+          <rect
+            x={cmpCoil.tubeLeft}
+            y={32}
+            width={cmpCoil.tubeRight - cmpCoil.tubeLeft}
+            height={46}
+            rx={6}
+            fill={theme === 'light' ? 'rgba(226, 232, 240, 0.55)' : 'rgba(30, 41, 59, 0.58)'}
+            stroke="var(--border-strong)"
+          />
+          {/* Bar magnet body */}
           <g transform={`translate(${mx},55)`}>
             <rect x={-32} y={-12} width={32} height={24} rx={3} fill={PHYSICS_COLORS.poleS} />
             <rect x={0} y={-12} width={32} height={24} rx={3} fill={PHYSICS_COLORS.poleN} />
-            <text x={-16} y={5} textAnchor="middle" fill="#fff" fontSize={12} fontWeight={800}>S</text>
-            <text x={16} y={5} textAnchor="middle" fill="#fff" fontSize={12} fontWeight={800}>N</text>
           </g>
-          {/* Coil turns */}
-          {Array.from({ length: visTurns }).map((_, i) => {
-            const x = 128 + (i / (visTurns - 1)) * 64;
-            return <line key={i} x1={x} y1={28} x2={x} y2={82} stroke={PHYSICS_COLORS.copper} strokeWidth={3.5} />;
-          })}
+          {/* Continuous front coil turns */}
+          <CoilFrontLayer
+            geo={cmpCoil}
+            strokeColor={PHYSICS_COLORS.copper}
+            arrowColor={PHYSICS_COLORS.current}
+            currentDir="none"
+            strokeWidth={2.8}
+          />
+          {/* Unoccluded S / N labels on top */}
+          <g transform={`translate(${mx},55)`}>
+            <rect x={-26} y={-9} width={20} height={18} rx={3} fill={PHYSICS_COLORS.poleS} />
+            <text x={-16} y={4.5} textAnchor="middle" fill="#fff" fontSize={11} fontWeight={800}>S</text>
+            <rect x={6} y={-9} width={20} height={18} rx={3} fill={PHYSICS_COLORS.poleN} />
+            <text x={16} y={4.5} textAnchor="middle" fill="#fff" fontSize={11} fontWeight={800}>N</text>
+          </g>
+          {/* Leads to galvanometer */}
+          <path
+            d={`M ${cmpCoil.leadLeft.x.toFixed(1)} ${cmpCoil.leadLeft.y.toFixed(1)} L ${cmpCoil.leadLeft.x.toFixed(1)} 104 M ${cmpCoil.leadRight.x.toFixed(1)} 104 L ${cmpCoil.leadRight.x.toFixed(1)} ${cmpCoil.leadRight.y.toFixed(1)}`}
+            fill="none"
+            stroke={PHYSICS_COLORS.copper}
+            strokeWidth={2.4}
+          />
           {/* Galvanometer */}
           <rect x={106} y={104} width={108} height={68} rx={7} fill="var(--bg-elevated)" stroke="var(--border-strong)" strokeWidth={1.8} />
           <text x={160} y={120} textAnchor="middle" fill="var(--text-secondary)" fontSize={11}>檢流計 G</text>
@@ -711,58 +871,59 @@ export const Unit08Induction: React.FC<UnitCommonProps> = ({
     </div>
   );
 
+  if (exploreMode === 'generator') {
+    return (
+      <InductionGeneratorPanel
+        theme={theme}
+        paused={paused}
+        resetSignal={resetSignal}
+        prediction={prediction}
+        onRevealPrediction={onRevealPrediction}
+        onRequestReset={onRequestReset}
+        modeSwitcher={modeSwitcherNode}
+      />
+    );
+  }
+
   return (
-    <div className="em-workspace">
-      {exploreMode === 'generator' ? (
-        <InductionGeneratorPanel
-          theme={theme}
-          paused={paused}
-          resetSignal={resetSignal}
-          prediction={prediction}
-          onRevealPrediction={onRevealPrediction}
-          onRequestReset={onRequestReset}
-          modeSwitcher={modeSwitcherNode}
-        />
-      ) : null}
-
-      {exploreMode !== 'generator' && (
+    <UnitWorkspaceLayout
+      controlsAriaLabel="電磁感應操作區"
+      stage={
         <>
-          <div className="em-stage">
-            {exploreMode === 'lab' ? (
-              <>
-                <div className="em-stage-top-left">
-                  <span className="em-legend-chip em-chip-i">
-                    <span className="em-dot" style={{ background: PHYSICS_COLORS.current }} />
-                    感應電流：{hideResult ? '已隱藏' : `${Math.abs(liveCurrent)}（模擬）`}
-                  </span>
-                  <span className="em-legend-chip em-chip-b">
-                    <span className="em-dot" style={{ background: PHYSICS_COLORS.field }} />B 磁場
-                  </span>
-                </div>
+          {exploreMode === 'lab' ? (
+            <>
+              <div className="em-stage-top-left">
+                <span className="em-legend-chip em-chip-i">
+                  <span className="em-dot" style={{ background: PHYSICS_COLORS.current }} />
+                  感應電流：{hideResult ? '已隱藏' : `${lab.switchClosed ? Math.abs(liveCurrent) : 0}（模擬）`}
+                </span>
+                <span className="em-legend-chip em-chip-b">
+                  <span className="em-dot" style={{ background: PHYSICS_COLORS.field }} />B 磁場
+                </span>
+              </div>
 
-                {viewDim === '3d' && (
-                  <div className="em-stage-top-right">
-                    {(
-                      [
-                        ['iso', '立體'],
-                        ['front', '正視'],
-                        ['top', '俯視'],
-                      ] as const
-                    ).map(([k, label]) => (
-                      <button
-                        key={k}
-                        type="button"
-                        className={`em-cam-btn ${camKey === k ? 'is-active' : ''}`}
-                        onClick={() => {
-                          setCamKey(k);
-                          setCamTrigger((t) => t + 1);
-                        }}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                )}
+              <div className="em-stage-top-right">
+                {(
+                  [
+                    ['iso', '立體'],
+                    ['front', '正視'],
+                    ['top', '俯視'],
+                  ] as const
+                ).map(([k, label]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    disabled={viewDim === '2d'}
+                    className={`em-cam-btn ${viewDim === '3d' && camKey === k ? 'is-active' : ''}`}
+                    onClick={() => {
+                      setCamKey(k);
+                      setCamTrigger((t) => t + 1);
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
 
                 {viewDim === '3d' ? (
                   <ThreeViewport
@@ -922,10 +1083,11 @@ export const Unit08Induction: React.FC<UnitCommonProps> = ({
               label="檢流計偏轉與感應電流"
               onReveal={onRevealPrediction}
             />
-          </div>
-
-          <aside className="em-controls" aria-label="電磁感應操作區">
-            {modeSwitcherNode}
+        </>
+      }
+      controls={
+        <>
+          {modeSwitcherNode}
 
             {exploreMode === 'lab' ? (
               <>
@@ -1146,9 +1308,8 @@ export const Unit08Induction: React.FC<UnitCommonProps> = ({
                 </p>
               </div>
             )}
-          </aside>
         </>
-      )}
-    </div>
+      }
+    />
   );
 };

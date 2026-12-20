@@ -8,6 +8,7 @@ import {
 import { PHYSICS_COLORS } from '../physics/constants';
 import { CameraPreset, ThreeViewport } from '../components/ThreeViewport';
 import { PredictionOverlay } from '../components/PredictionOverlay';
+import { UnitWorkspaceLayout } from '../components/UnitWorkspaceLayout';
 import {
   createBattery3D,
   createCompass3D,
@@ -524,8 +525,10 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
   };
 
   return (
-    <div className="em-workspace">
-      <div className="em-stage">
+    <UnitWorkspaceLayout
+      controlsAriaLabel="厄斯特實驗操作區"
+      stage={
+        <>
         <div className="em-stage-top-left">
           <span className="em-legend-chip em-chip-i">
             <span className="em-dot" style={{ background: PHYSICS_COLORS.current }} />I 電流
@@ -804,9 +807,10 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
           label="磁針偏轉與磁場"
           onReveal={onRevealPrediction}
         />
-      </div>
-
-      <aside className="em-controls" aria-label="厄斯特實驗操作區">
+        </>
+      }
+      controls={
+        <>
         <div className="em-ctrl-group">
           <div className="em-ctrl-label">電源開關</div>
           <div className="em-btn-row">
@@ -924,7 +928,8 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
           <span>偏轉觀察</span>
           <strong>{hideResult ? '已隱藏' : result.deflectionTextZh}</strong>
         </div>
-      </aside>
-    </div>
+        </>
+      }
+    />
   );
 };

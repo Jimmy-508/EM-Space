@@ -526,7 +526,7 @@ export function generateQuestion(category: QuizCategory, seed: number): QuizQues
           },
           options,
           correctIndex: options.indexOf(correct),
-          explanation: '當電流方向與磁場方向平行或反平行時，兩者不產生此交互作用的磁力（受力為零）；互相垂直時磁力最大。',
+          explanation: '電流方向與磁場方向平行時，無論同向或反向，導線均不受磁力作用；兩者垂直時，磁力最大。',
           verifyHint: '前往 06 右手開掌定則將導線夾角拉至 0° 或 180° 觀察。',
         };
       }

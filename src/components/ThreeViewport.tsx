@@ -46,20 +46,25 @@ const THEME_BG: Record<'cosmic' | 'dark' | 'light', number> = {
  * Computes responsive camera position & FOV so that 3D models fit comfortably inside
  * both widescreen desktop viewports and narrow/square mobile portrait boxes without clipping.
  */
+function getResponsiveMetrics(w: number, h: number): { distScale: number; fov: number } {
+  const aspect = w / Math.max(1, h);
+  const distScale = aspect < 1.32 ? Math.min(1.52, 1.36 / Math.max(0.78, aspect)) : 1.0;
+  const fov = aspect < 1.05 ? 46 : 42;
+  return { distScale, fov };
+}
+
 function computeResponsiveCamera(
   preset: CameraPreset | undefined,
   w: number,
   h: number
 ): { pos: THREE.Vector3; target: THREE.Vector3; fov: number } {
-  const aspect = w / Math.max(1, h);
+  const { distScale, fov } = getResponsiveMetrics(w, h);
   const target = new THREE.Vector3(...(preset?.target ?? [0, 0, 0]));
   const basePos = new THREE.Vector3(...(preset?.position ?? [0, 3.4, 8.2]));
 
   // Pull camera smoothly farther back on narrow / square mobile frames instead of heavy fisheye FOV
-  const distScale = aspect < 1.32 ? Math.min(1.52, 1.36 / Math.max(0.78, aspect)) : 1.0;
   const offset = basePos.clone().sub(target).multiplyScalar(distScale);
   const pos = target.clone().add(offset);
-  const fov = aspect < 1.05 ? 46 : 42;
   return { pos, target, fov };
 }
 
@@ -381,25 +386,63 @@ export const ThreeViewport: React.FC<ThreeViewportProps> = ({
 
     let prevWidth = width;
     let prevHeight = height;
+    let prevDistScale = getResponsiveMetrics(width, height).distScale;
+    const handleViewportResize = (w: number, h: number) => {
+      const nextW = Math.max(100, Math.floor(w));
+      const nextH = Math.max(100, Math.floor(h));
+      if (nextW === prevWidth && nextH === prevHeight) return;
+      prevWidth = nextW;
+      prevHeight = nextH;
+
+      const { distScale: nextDistScale, fov: nextFov } = getResponsiveMetrics(nextW, nextH);
+      camera.fov = nextFov;
+      camera.aspect = nextW / nextH;
+      camera.updateProjectionMatrix();
+
+      // Preserve the user's exact viewing direction and target when panel expands/collapses or window resizes;
+      // scale ONLY the radial distance along the current view ray so models stay centered & never clip.
+      if (Math.abs(nextDistScale - prevDistScale) > 0.015) {
+        const ratio = nextDistScale / Math.max(0.5, prevDistScale);
+        const offset = camera.position.clone().sub(controls.target);
+        const curLen = offset.length();
+        if (curLen > 0.1) {
+          const nextLen = THREE.MathUtils.clamp(
+            curLen * ratio,
+            controls.minDistance,
+            controls.maxDistance
+          );
+          camera.position.copy(controls.target).addScaledVector(offset.normalize(), nextLen);
+        }
+        if (targetAnimRef.current) {
+          const animOffset = targetAnimRef.current.endPos.clone().sub(targetAnimRef.current.endTarget);
+          const animLen = animOffset.length();
+          if (animLen > 0.1) {
+            targetAnimRef.current.endPos
+              .copy(targetAnimRef.current.endTarget)
+              .addScaledVector(animOffset.normalize(), animLen * ratio);
+          }
+        }
+        prevDistScale = nextDistScale;
+      }
+
+      renderer.setSize(nextW, nextH, false);
+    };
+
     const resizeObserver = new ResizeObserver((entries) => {
       for (const entry of entries) {
-        const w = Math.max(100, Math.floor(entry.contentRect.width));
-        const h = Math.max(100, Math.floor(entry.contentRect.height));
-        const aspectChanged = Math.abs(w / h - prevWidth / prevHeight) > 0.08;
-        prevWidth = w;
-        prevHeight = h;
-        const fit = computeResponsiveCamera(presetRef.current, w, h);
-        camera.fov = fit.fov;
-        camera.aspect = w / h;
-        camera.updateProjectionMatrix();
-        if (aspectChanged) {
-          camera.position.copy(fit.pos);
-          controls.target.copy(fit.target);
-        }
-        renderer.setSize(w, h, false);
+        handleViewportResize(entry.contentRect.width, entry.contentRect.height);
       }
     });
     resizeObserver.observe(container);
+
+    const onOrientationChange = () => {
+      window.setTimeout(() => {
+        if (containerRef.current) {
+          handleViewportResize(containerRef.current.clientWidth, containerRef.current.clientHeight);
+        }
+      }, 120);
+    };
+    window.addEventListener('orientationchange', onOrientationChange);
 
     let rafId = 0;
     let lastTime = performance.now();
@@ -442,6 +485,7 @@ export const ThreeViewport: React.FC<ThreeViewportProps> = ({
       cancelAnimationFrame(rafId);
       labelController?.dispose();
       resizeObserver.disconnect();
+      window.removeEventListener('orientationchange', onOrientationChange);
       domEl.removeEventListener('pointerdown', onPointerDownDual, true);
       window.removeEventListener('pointermove', onPointerMoveDual);
       window.removeEventListener('pointerup', onPointerUpDual);

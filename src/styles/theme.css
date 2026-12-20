@@ -297,7 +297,7 @@ select {
   cursor: pointer;
 }
 
-/* Main Workspace (Stage + Side Controls) */
+/* Main Workspace (Stage + Collapsible Controls) */
 .em-workspace {
   flex: 1;
   min-height: 0;
@@ -305,6 +305,17 @@ select {
   grid-template-columns: minmax(0, 1fr) 320px;
   gap: 0;
   overflow: hidden;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.em-workspace.has-collapsible-controls.is-controls-collapsed {
+  grid-template-columns: minmax(0, 1fr) 44px;
+}
+
+.em-workspace.has-collapsible-controls.is-controls-open {
+  grid-template-columns: minmax(0, 1fr) 320px;
 }
 
 .em-workspace.is-full-stage {
@@ -386,11 +397,70 @@ html.em-stage-dragging * {
 }
 
 .em-2d-viewport {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 12px;
+  padding: 48px 12px 50px 12px;
   background: var(--bg-app);
+}
+
+/* Dedicated non-overlapping layout for Generator + Waveform Dock (Unit 08 Mode C) */
+.em-gen-model-area {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.em-gen-waveform-dock {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  background: var(--bg-surface);
+  border-top: 1px solid var(--border-subtle);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.em-gen-waveform-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 118px;
+  flex-shrink: 0;
+}
+
+.em-gen-waveform-title {
+  font-size: calc(11.5px * var(--font-scale));
+  font-weight: 700;
+  color: var(--color-current);
+  white-space: nowrap;
+}
+
+.em-gen-waveform-val {
+  font-size: calc(12px * var(--font-scale));
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.em-gen-waveform-svg {
+  flex: 1;
+  min-width: 0;
+  height: 64px;
+  display: block;
 }
 
 .em-2d-viewport svg {
@@ -579,6 +649,100 @@ html[data-theme='light'] .em-status-pill {
   -webkit-touch-callout: none;
 }
 
+/* Disabled state for 3D-only controls when viewing 2D */
+.em-btn:disabled,
+.em-seg-btn:disabled,
+.em-toggle-pill:disabled,
+.em-cam-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+  filter: grayscale(0.85);
+}
+
+.em-range:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+/* Collapsible Controls Shell (Right side on desktop/landscape; bottom drawer on mobile portrait) */
+.em-controls-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  background: var(--bg-surface);
+  border-left: 1px solid var(--border-subtle);
+  overflow: hidden;
+}
+
+.em-controls-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 12px;
+  border: none;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-size: calc(12.5px * var(--font-scale));
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.em-controls-toggle:hover {
+  background: var(--bg-subtle);
+}
+
+.em-controls-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.em-toggle-landscape-content {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.em-toggle-chevron-end {
+  margin-left: auto;
+}
+
+.em-toggle-portrait-content {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.em-controls-shell.is-collapsed .em-controls-toggle {
+  flex: 1;
+  border-bottom: none;
+  padding: 12px 4px;
+}
+
+.em-controls-shell.is-collapsed .em-toggle-landscape-content {
+  flex-direction: column;
+  gap: 8px;
+}
+
+.em-vertical-label {
+  writing-mode: vertical-rl;
+  letter-spacing: 0.14em;
+  font-size: calc(12.5px * var(--font-scale));
+}
+
 /* Compact Right Control Rail */
 .em-controls {
   display: flex;
@@ -586,10 +750,15 @@ html[data-theme='light'] .em-status-pill {
   gap: 10px;
   padding: 12px;
   background: var(--bg-surface);
-  border-left: 1px solid var(--border-subtle);
   overflow-y: auto;
   overflow-x: hidden;
+  flex: 1;
   min-height: 0;
+  -webkit-overflow-scrolling: touch;
+}
+
+.em-controls[hidden] {
+  display: none;
 }
 
 .em-ctrl-group {
@@ -969,12 +1138,52 @@ html[data-theme='light'] .em-status-pill {
   display: none;
 }
 
-@media (max-width: 959px) {
-  .em-app {
-    height: auto;
-    min-height: 100dvh;
+/* Compact Mobile Landscape (Right-side collapsible drawer, full height) */
+@media (max-width: 959px) and (orientation: landscape) {
+  .em-mobile-only {
+    display: inline-flex;
+  }
+
+  .em-brand-sub {
+    display: none;
+  }
+
+  .em-header {
+    padding: 4px 10px;
+  }
+
+  .em-workspace.has-collapsible-controls.is-controls-open {
+    grid-template-columns: minmax(0, 1fr) 268px;
+  }
+
+  .em-workspace.has-collapsible-controls.is-controls-collapsed {
+    grid-template-columns: minmax(0, 1fr) 40px;
+  }
+
+  .em-controls {
+    padding: 8px 10px;
+    gap: 8px;
+  }
+
+  .em-concept-details {
+    max-height: 28dvh;
     overflow-y: auto;
-    overflow-x: hidden;
+  }
+
+  .em-gen-waveform-dock {
+    padding: 4px 10px;
+  }
+
+  .em-gen-waveform-svg {
+    height: 48px;
+  }
+}
+
+/* Mobile & Tablet Portrait (Bottom collapsible drawer like J-EM; ConceptDrawer stays independent at bottom) */
+@media (max-width: 959px) and (orientation: portrait) {
+  .em-app {
+    height: 100dvh;
+    overflow: hidden;
   }
 
   .em-mobile-only {
@@ -993,24 +1202,57 @@ html[data-theme='light'] .em-status-pill {
   .em-workspace {
     display: flex;
     flex-direction: column;
-    overflow: visible;
+    overflow: hidden;
     flex: 1;
     width: 100%;
     min-width: 0;
+    min-height: 0;
     max-width: 100%;
   }
 
-  .em-stage {
-    height: 46dvh;
-    min-height: 280px;
-    max-height: 420px;
+  .em-workspace.has-collapsible-controls.is-controls-collapsed .em-stage {
+    flex: 1;
+    min-height: 0;
+    height: auto;
+    max-height: none;
+  }
+
+  .em-workspace.has-collapsible-controls.is-controls-open .em-stage {
+    flex: 1;
+    min-height: 220px;
+    height: auto;
+    max-height: none;
+  }
+
+  .em-controls-shell {
+    border-left: none;
+    border-top: 1px solid var(--border-subtle);
     flex-shrink: 0;
+    width: 100%;
+  }
+
+  .em-controls-shell.is-collapsed .em-controls-toggle {
+    flex: 0 0 auto;
+    min-height: 40px;
+    padding: 8px 12px;
+  }
+
+  .em-controls-shell.is-open .em-controls-toggle {
+    min-height: 38px;
+    padding: 7px 12px;
+  }
+
+  .em-toggle-landscape-content {
+    display: none;
+  }
+
+  .em-toggle-portrait-content {
+    display: inline-flex;
   }
 
   .em-controls {
-    border-left: none;
-    border-top: 1px solid var(--border-subtle);
-    overflow: visible;
+    max-height: 38dvh;
+    overflow-y: auto;
     padding: 10px;
     gap: 8px;
   }
@@ -1018,7 +1260,7 @@ html[data-theme='light'] .em-status-pill {
   .em-btn,
   .em-seg-btn,
   .em-toggle-pill {
-    min-height: 40px;
+    min-height: 38px;
   }
 
   .em-concept-sentence {
@@ -1026,6 +1268,11 @@ html[data-theme='light'] .em-status-pill {
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
+  }
+
+  .em-concept-details {
+    max-height: 26dvh;
+    overflow-y: auto;
   }
 
   .em-compare-grid {
@@ -1038,6 +1285,14 @@ html[data-theme='light'] .em-status-pill {
 }
 
 @media (max-width: 640px) {
+  .em-2d-viewport {
+    padding: 64px 8px 42px 8px;
+  }
+
+  .em-gen-model-area .em-2d-viewport {
+    padding: 62px 8px 36px 8px;
+  }
+
   .em-stage-top-left {
     top: 6px;
     left: 6px;
@@ -1070,5 +1325,23 @@ html[data-theme='light'] .em-status-pill {
   .em-status-pill {
     padding: 3px 8px;
     font-size: calc(11.5px * var(--font-scale));
+  }
+
+  .em-gen-waveform-dock {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    padding: 6px 8px;
+  }
+
+  .em-gen-waveform-meta {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    min-width: 0;
+  }
+
+  .em-gen-waveform-svg {
+    height: 44px;
   }
 }

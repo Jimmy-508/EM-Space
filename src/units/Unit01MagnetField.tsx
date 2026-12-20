@@ -11,6 +11,7 @@ import {
 import { PHYSICS_COLORS } from '../physics/constants';
 import { CameraPreset, ThreeViewport } from '../components/ThreeViewport';
 import { PredictionOverlay } from '../components/PredictionOverlay';
+import { UnitWorkspaceLayout } from '../components/UnitWorkspaceLayout';
 import {
   createBarMagnet3D,
   createClosedFieldLoop3D,
@@ -491,8 +492,10 @@ export const Unit01MagnetField: React.FC<UnitCommonProps> = ({
   };
 
   return (
-    <div className="em-workspace">
-      <div className="em-stage">
+    <UnitWorkspaceLayout
+      controlsAriaLabel="磁場與空間方向操作區"
+      stage={
+        <>
         {/* Top-left legend */}
         <div className="em-stage-top-left">
           {subMode === 'magnet' ? (
@@ -515,8 +518,8 @@ export const Unit01MagnetField: React.FC<UnitCommonProps> = ({
           )}
         </div>
 
-        {/* Top-right camera presets */}
-        {subMode === 'magnet' && viewDim === '3d' && (
+        {/* Top-right camera presets (disabled in 2D view) */}
+        {subMode === 'magnet' && (
           <div className="em-stage-top-right">
             {(
               [
@@ -528,7 +531,8 @@ export const Unit01MagnetField: React.FC<UnitCommonProps> = ({
               <button
                 key={k}
                 type="button"
-                className={`em-cam-btn ${camKey === k ? 'is-active' : ''}`}
+                disabled={viewDim === '2d'}
+                className={`em-cam-btn ${viewDim === '3d' && camKey === k ? 'is-active' : ''}`}
                 onClick={() => {
                   setCamKey(k);
                   setCamTrigger((t) => t + 1);
@@ -629,10 +633,10 @@ export const Unit01MagnetField: React.FC<UnitCommonProps> = ({
           label="磁場與磁極"
           onReveal={onRevealPrediction}
         />
-      </div>
-
-      {/* Right compact controls */}
-      <aside className="em-controls" aria-label="磁場與空間方向操作區">
+        </>
+      }
+      controls={
+        <>
         <div className="em-ctrl-group">
           <div className="em-ctrl-label">探索主題</div>
           <div className="em-seg">
@@ -844,7 +848,8 @@ export const Unit01MagnetField: React.FC<UnitCommonProps> = ({
             </div>
           </div>
         )}
-      </aside>
-    </div>
+        </>
+      }
+    />
   );
 };

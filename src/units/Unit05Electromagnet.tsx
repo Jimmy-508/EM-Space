@@ -12,6 +12,7 @@ import {
 import { PHYSICS_COLORS } from '../physics/constants';
 import { ThreeViewport } from '../components/ThreeViewport';
 import { PredictionOverlay } from '../components/PredictionOverlay';
+import { UnitWorkspaceLayout } from '../components/UnitWorkspaceLayout';
 import {
   createBattery3D,
   createDetachedTangentArrow3D,
@@ -326,8 +327,10 @@ export const Unit05Electromagnet: React.FC<UnitCommonProps> = ({
   };
 
   return (
-    <div className="em-workspace">
-      <div className="em-stage">
+    <UnitWorkspaceLayout
+      controlsAriaLabel="電磁鐵操作區"
+      stage={
+        <>
         {mode === 'single' ? (
           <>
             <div className="em-stage-top-left">
@@ -385,9 +388,10 @@ export const Unit05Electromagnet: React.FC<UnitCommonProps> = ({
           label="磁性強弱與磁極"
           onReveal={onRevealPrediction}
         />
-      </div>
-
-      <aside className="em-controls" aria-label="電磁鐵操作區">
+        </>
+      }
+      controls={
+        <>
         <div className="em-ctrl-group">
           <div className="em-ctrl-label">實驗模式</div>
           <div className="em-seg">
@@ -505,7 +509,8 @@ export const Unit05Electromagnet: React.FC<UnitCommonProps> = ({
             </p>
           </div>
         )}
-      </aside>
-    </div>
+        </>
+      }
+    />
   );
 };

@@ -3,7 +3,9 @@ import * as THREE from 'three';
 import { barMagnetFieldAt, DEFAULT_BAR_MAGNET, generateBarMagnetFieldLines } from '../barMagnet';
 import { computeOersted, DEFAULT_OERSTED_STATE } from '../oersted';
 import { computeStraightWire2D, straightWireFieldAt } from '../straightWire';
-import { analyzeSolenoid, DEFAULT_SOLENOID_STATE, solenoidFieldAt } from '../solenoid';
+import { analyzeSolenoid, DEFAULT_SOLENOID_STATE, getCoilGeometryParams, solenoidFieldAt } from '../solenoid';
+import { UNITS } from '../constants';
+import { buildContinuousCoil2DPaths } from '../../components/ContinuousCoil2DSVG';
 import { computeElectromagnet, ELECTROMAGNET_COMPARISONS } from '../electromagnet';
 import {
   computePalmRule,
@@ -557,6 +559,67 @@ describe('EM-Space Physics Engine Acceptance Verification', () => {
         currentDir: pc.currentDir,
       });
       expect(Math.sign(phys.deflectionFromNorthDeg)).toBe(pc.expectedDeflSign);
+    }
+  });
+
+  it('04 & 08 2D Continuous Helical Coil Continuity, Unit 04 Elevated Hand Clearance, and Unit 06 Junior-High Terminology', () => {
+    // 1. Verify 2D coil is strictly ONE continuous wire across single-turn, multi-turn, and solenoid counts
+    for (const turns of [1, 2, 3, 7, 12]) {
+      const geo = buildContinuousCoil2DPaths({
+        centerX: 300,
+        spanWidth: turns === 1 ? 76 : 240,
+        midY: 160,
+        halfH: 46,
+        turns,
+      });
+      expect(geo.frontSegments.length).toBe(turns);
+      expect(geo.backSegments.length).toBe(turns);
+
+      // Entry lead connects seamlessly to start of turn 0 front segment
+      expect(geo.frontSegments[0].startX).toBeCloseTo(geo.leadLeft.x, 5);
+      expect(geo.frontSegments[0].startY).toBeCloseTo(geo.leadLeft.y, 5);
+
+      for (let k = 0; k < turns; k++) {
+        const f = geo.frontSegments[k];
+        const b = geo.backSegments[k];
+        // Front top connects seamlessly to Back top
+        expect(f.endX).toBeCloseTo(b.startX, 5);
+        expect(f.endY).toBeCloseTo(b.startY, 5);
+        if (k < turns - 1) {
+          // Back bottom connects seamlessly to next turn's Front bottom
+          const fNext = geo.frontSegments[k + 1];
+          expect(b.endX).toBeCloseTo(fNext.startX, 5);
+          expect(b.endY).toBeCloseTo(fNext.startY, 5);
+        }
+      }
+
+      // Final back segment exits seamlessly into right lead
+      const lastBack = geo.backSegments[turns - 1];
+      expect(lastBack.endX).toBeCloseTo(geo.leadRight.x, 5);
+      expect(lastBack.endY).toBeCloseTo(geo.leadRight.y, 5);
+    }
+
+    // 2. Verify Unit 04 elevated 3D hand clears top coil wire & detached arrows across all coil modes
+    const handHalfExtentZ = 0.0789 * 12.0; // measured right-grip-coil.glb max |z| * uniformScale
+    for (const mode of ['single', 'multi', 'solenoid'] as const) {
+      const cg = getCoilGeometryParams({ ...DEFAULT_SOLENOID_STATE, mode });
+      const handCenterY = cg.radius + 1.62;
+      const handBottomY = handCenterY - handHalfExtentZ;
+      const topArrowTopY = cg.radius + 0.30;
+      expect(handBottomY - topArrowTopY).toBeGreaterThan(0.35);
+    }
+
+    // 3. Verify Unit 06 terminology uses junior-high friendly phrasing (no '反平行')
+    const unit06Meta = UNITS.find((u) => u.id === '06');
+    expect(unit06Meta).toBeDefined();
+    expect(unit06Meta!.details.join(' ')).not.toContain('反平行');
+    expect(unit06Meta!.details.join(' ')).toContain('電流方向與磁場方向平行時，無論同向或反向，導線均不受磁力作用；兩者垂直時，磁力最大。');
+    for (const cat of ALL_QUIZ_CATEGORIES) {
+      for (let s = 0; s < 6; s++) {
+        const q = generateQuestion(cat, s);
+        expect(q.prompt).not.toContain('反平行');
+        expect(q.explanation).not.toContain('反平行');
+      }
     }
   });
 });
