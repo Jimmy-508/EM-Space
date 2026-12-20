@@ -28,7 +28,6 @@ import {
   getOerstedBaseFrontHint,
   getOerstedBatteryPolarity,
   getOerstedPresetRollRad,
-  normalizeAngleDeg360,
 } from '../../units/Unit02Oersted';
 
 describe('EM-Space Physics Engine Acceptance Verification', () => {
@@ -504,21 +503,20 @@ describe('EM-Space Physics Engine Acceptance Verification', () => {
       }
     }
 
-    // 4. Verify exact 4-state preset roll angle mapping against the existing 0° model basis
+    // 4. Verify exact 4-state final calibrated preset roll angle mapping against the existing 0° model basis
     //    AND verify 3D battery '+' / '−' terminal world-space positions match conventional current:
-    //    below + S_TO_N => 210° (+ South), above + S_TO_N => 30° (+ South),
-    //    below + N_TO_S => 330° (+ North), above + N_TO_S => 150° (+ North)
+    //    below + S_TO_N => 10° (+ South), below + N_TO_S => 350° (+ North),
+    //    above + S_TO_N => 190° (+ South), above + N_TO_S => 170° (+ North)
     const presetCases = [
-      { placement: 'below' as const, currentDir: 'S_TO_N' as const, expectedDeg: 210, expectedPlusSignZ: 1,  expectedDeflSign: -1 },
-      { placement: 'above' as const, currentDir: 'S_TO_N' as const, expectedDeg: 30,  expectedPlusSignZ: 1,  expectedDeflSign: 1 },
-      { placement: 'below' as const, currentDir: 'N_TO_S' as const, expectedDeg: 330, expectedPlusSignZ: -1, expectedDeflSign: 1 },
-      { placement: 'above' as const, currentDir: 'N_TO_S' as const, expectedDeg: 150, expectedPlusSignZ: -1, expectedDeflSign: -1 },
+      { placement: 'below' as const, currentDir: 'S_TO_N' as const, expectedDeg: 10,  expectedPlusSignZ: 1,  expectedDeflSign: -1 },
+      { placement: 'below' as const, currentDir: 'N_TO_S' as const, expectedDeg: 350, expectedPlusSignZ: -1, expectedDeflSign: 1 },
+      { placement: 'above' as const, currentDir: 'S_TO_N' as const, expectedDeg: 190, expectedPlusSignZ: 1,  expectedDeflSign: 1 },
+      { placement: 'above' as const, currentDir: 'N_TO_S' as const, expectedDeg: 170, expectedPlusSignZ: -1, expectedDeflSign: -1 },
     ];
 
     for (const pc of presetCases) {
       const rollRad = getOerstedPresetRollRad(pc.currentDir, pc.placement);
       expect(rollRad).toBeCloseTo(THREE.MathUtils.degToRad(pc.expectedDeg), 6);
-      expect(normalizeAngleDeg360(rollRad)).toBe(pc.expectedDeg);
 
       // Verify actual 3D battery '+' and '−' terminal world-space Z positions under rotation.y = +π/2
       const bat = createBattery3D(getOerstedBatteryPolarity(pc.currentDir), 0.55);
@@ -560,12 +558,5 @@ describe('EM-Space Physics Engine Acceptance Verification', () => {
       });
       expect(Math.sign(phys.deflectionFromNorthDeg)).toBe(pc.expectedDeflSign);
     }
-
-    // 5. Verify 0°–359° angle normalization boundary values
-    expect(normalizeAngleDeg360(0)).toBe(0);
-    expect(normalizeAngleDeg360(THREE.MathUtils.degToRad(-1))).toBe(359);
-    expect(normalizeAngleDeg360(THREE.MathUtils.degToRad(359.7))).toBe(0);
-    expect(normalizeAngleDeg360(THREE.MathUtils.degToRad(-30))).toBe(330);
-    expect(normalizeAngleDeg360(THREE.MathUtils.degToRad(750))).toBe(30);
   });
 });

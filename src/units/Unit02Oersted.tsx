@@ -77,10 +77,10 @@ export function getOerstedBatteryPolarity(currentDir: OerstedState['currentDir']
 /**
  * Preset wire-axis roll angle (radians) around world +Z for the Oersted right-hand grip,
  * using the existing 0° model basis (`getOerstedBaseFrontHint`):
- * - below + S_TO_N => 210°
- * - above + S_TO_N => 30°
- * - below + N_TO_S => 330°
- * - above + N_TO_S => 150°
+ * - below + S_TO_N => 10°
+ * - below + N_TO_S => 350°
+ * - above + S_TO_N => 190°
+ * - above + N_TO_S => 170°
  */
 export function getOerstedPresetRollRad(
   currentDir: OerstedState['currentDir'],
@@ -89,18 +89,12 @@ export function getOerstedPresetRollRad(
   const deg =
     currentDir === 'S_TO_N'
       ? placement === 'below'
-        ? 210
-        : 30
+        ? 10
+        : 190
       : placement === 'below'
-        ? 330
-        : 150;
+        ? 350
+        : 170;
   return THREE.MathUtils.degToRad(deg);
-}
-
-/** Normalizes any radian angle to an integer degree strictly in [0, 359]. */
-export function normalizeAngleDeg360(rad: number): number {
-  const rounded = Math.round(THREE.MathUtils.radToDeg(rad));
-  return ((rounded % 360) + 360) % 360;
 }
 
 export const Unit02Oersted: React.FC<UnitCommonProps> = ({
@@ -138,17 +132,6 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
     DEFAULT_OERSTED_STATE.currentDir,
     DEFAULT_OERSTED_STATE.placement
   );
-  const [displayHandDeg, setDisplayHandDeg] = useState<number>(() =>
-    normalizeAngleDeg360(initPresetRoll)
-  );
-  const lastDisplayedDegRef = useRef<number>(normalizeAngleDeg360(initPresetRoll));
-  const syncDisplayedDeg = (rad: number) => {
-    const deg = normalizeAngleDeg360(rad);
-    if (deg !== lastDisplayedDegRef.current) {
-      lastDisplayedDegRef.current = deg;
-      setDisplayHandDeg(deg);
-    }
-  };
 
   useEffect(() => {
     if (resetSignal === 0) return;
@@ -162,7 +145,6 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
     handRollAngleRef.current = defaultRoll;
     targetHandRollRef.current = defaultRoll;
     isAutoRotatingHandRef.current = false;
-    syncDisplayedDeg(defaultRoll);
     setCamKey('iso');
     setCamTrigger((t) => t + 1);
   }, [resetSignal]);
@@ -195,7 +177,6 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
       if (isAutoRotatingHandRef.current) {
         handRollAngleRef.current = targetHandRollRef.current;
         isAutoRotatingHandRef.current = false;
-        syncDisplayedDeg(handRollAngleRef.current);
       }
     }
   }, [isHandDisplayed]);
@@ -220,7 +201,6 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
       handRollAngleRef.current = presetRoll;
       targetHandRollRef.current = presetRoll;
       isAutoRotatingHandRef.current = false;
-      syncDisplayedDeg(presetRoll);
       if (handPivotRef.current) {
         handPivotRef.current.rotation.z = presetRoll;
       }
@@ -695,7 +675,6 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
                   prevPolarAngle = currAngle;
                   handRollAngleRef.current += dAngle;
                   handPivotRef.current.rotation.z = handRollAngleRef.current;
-                  syncDisplayedDeg(handRollAngleRef.current);
                 }
               } else {
                 const dx = e.clientX - prevClientX;
@@ -727,7 +706,6 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
                   const projPx = (dx * sx + dy * sy) / sLen;
                   handRollAngleRef.current += projPx * 0.014;
                   handPivotRef.current.rotation.z = handRollAngleRef.current;
-                  syncDisplayedDeg(handRollAngleRef.current);
                 }
               }
             };
@@ -783,7 +761,6 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
                     handRollAngleRef.current += diff * Math.min(1, dt * 11);
                   }
                   handPivotRef.current.rotation.z = handRollAngleRef.current;
-                  syncDisplayedDeg(handRollAngleRef.current);
                 }
                 // Animate current charge pulses along wire
                 if (pulseActiveRef.current) {
@@ -821,13 +798,6 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
             <span className="em-status-pill em-chip-b">拖曳手勢繞導線旋轉</span>
           )}
         </div>
-
-        {/* Temporary calibration readout for live hand roll angle (0°–359°) */}
-        {isHandDisplayed && (
-          <div className="em-stage-bottom-right" aria-live="polite">
-            <span className="em-status-pill em-chip-i">手勢角度：{displayHandDeg}°</span>
-          </div>
-        )}
 
         <PredictionOverlay
           prediction={prediction}
