@@ -28,6 +28,7 @@ import {
   getOerstedBaseFrontHint,
   getOerstedBatteryPolarity,
   getOerstedPresetRollRad,
+  normalizeAngleDeg360,
 } from '../../units/Unit02Oersted';
 
 describe('EM-Space Physics Engine Acceptance Verification', () => {
@@ -517,6 +518,7 @@ describe('EM-Space Physics Engine Acceptance Verification', () => {
     for (const pc of presetCases) {
       const rollRad = getOerstedPresetRollRad(pc.currentDir, pc.placement);
       expect(rollRad).toBeCloseTo(THREE.MathUtils.degToRad(pc.expectedDeg), 6);
+      expect(normalizeAngleDeg360(rollRad)).toBe(pc.expectedDeg);
 
       // Verify actual 3D battery '+' and '−' terminal world-space Z positions under rotation.y = +π/2
       const bat = createBattery3D(getOerstedBatteryPolarity(pc.currentDir), 0.55);
@@ -558,5 +560,12 @@ describe('EM-Space Physics Engine Acceptance Verification', () => {
       });
       expect(Math.sign(phys.deflectionFromNorthDeg)).toBe(pc.expectedDeflSign);
     }
+
+    // 5. Verify 0°–359° angle normalization boundary values
+    expect(normalizeAngleDeg360(0)).toBe(0);
+    expect(normalizeAngleDeg360(THREE.MathUtils.degToRad(-1))).toBe(359);
+    expect(normalizeAngleDeg360(THREE.MathUtils.degToRad(359.7))).toBe(0);
+    expect(normalizeAngleDeg360(THREE.MathUtils.degToRad(-30))).toBe(330);
+    expect(normalizeAngleDeg360(THREE.MathUtils.degToRad(750))).toBe(30);
   });
 });

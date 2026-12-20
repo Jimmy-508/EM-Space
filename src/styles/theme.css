@@ -469,6 +469,20 @@ html.em-stage-dragging * {
   -webkit-touch-callout: none;
 }
 
+.em-stage-bottom-right {
+  position: absolute;
+  bottom: 10px;
+  right: 10px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  z-index: 10;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
 .em-waveform-overlay {
   user-select: none;
   -webkit-user-select: none;
@@ -1065,6 +1079,11 @@ html[data-theme='light'] .em-status-pill {
   .em-stage-bottom-left {
     bottom: 6px;
     left: 6px;
+  }
+
+  .em-stage-bottom-right {
+    bottom: 38px;
+    right: 6px;
   }
 
   .em-status-pill {

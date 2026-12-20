@@ -97,6 +97,12 @@ export function getOerstedPresetRollRad(
   return THREE.MathUtils.degToRad(deg);
 }
 
+/** Normalizes any radian angle to an integer degree strictly in [0, 359]. */
+export function normalizeAngleDeg360(rad: number): number {
+  const rounded = Math.round(THREE.MathUtils.radToDeg(rad));
+  return ((rounded % 360) + 360) % 360;
+}
+
 export const Unit02Oersted: React.FC<UnitCommonProps> = ({
   theme,
   paused,
@@ -128,6 +134,22 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
     };
   }, [handReady]);
 
+  const initPresetRoll = getOerstedPresetRollRad(
+    DEFAULT_OERSTED_STATE.currentDir,
+    DEFAULT_OERSTED_STATE.placement
+  );
+  const [displayHandDeg, setDisplayHandDeg] = useState<number>(() =>
+    normalizeAngleDeg360(initPresetRoll)
+  );
+  const lastDisplayedDegRef = useRef<number>(normalizeAngleDeg360(initPresetRoll));
+  const syncDisplayedDeg = (rad: number) => {
+    const deg = normalizeAngleDeg360(rad);
+    if (deg !== lastDisplayedDegRef.current) {
+      lastDisplayedDegRef.current = deg;
+      setDisplayHandDeg(deg);
+    }
+  };
+
   useEffect(() => {
     if (resetSignal === 0) return;
     setState(DEFAULT_OERSTED_STATE);
@@ -140,34 +162,47 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
     handRollAngleRef.current = defaultRoll;
     targetHandRollRef.current = defaultRoll;
     isAutoRotatingHandRef.current = false;
+    syncDisplayedDeg(defaultRoll);
     setCamKey('iso');
     setCamTrigger((t) => t + 1);
   }, [resetSignal]);
 
   const hideResult = prediction.enabled && !prediction.revealed && prediction.hideField;
+  const isHandDisplayed = showRightHand && state.switchClosed;
   const result = useMemo(() => computeOersted(state), [state]);
 
   const groupRef = useRef<THREE.Group | null>(null);
   const needleRef = useRef<THREE.Group | null>(null);
   const handPivotRef = useRef<THREE.Group | null>(null);
   const handHitTargetsRef = useRef<THREE.Object3D[]>([]);
-  const initPresetRoll = getOerstedPresetRollRad(
-    DEFAULT_OERSTED_STATE.currentDir,
-    DEFAULT_OERSTED_STATE.placement
-  );
   const handRollAngleRef = useRef<number>(initPresetRoll);
   const targetHandRollRef = useRef<number>(initPresetRoll);
   const isAutoRotatingHandRef = useRef<boolean>(false);
   const prevShowRightHandRef = useRef<boolean>(false);
   const prevCurrentDirRef = useRef<OerstedState['currentDir']>(DEFAULT_OERSTED_STATE.currentDir);
-  const showRightHandRef = useRef<boolean>(showRightHand);
-  showRightHandRef.current = showRightHand;
+  const isHandDisplayedRef = useRef<boolean>(isHandDisplayed);
+  isHandDisplayedRef.current = isHandDisplayed;
+  const switchClosedRef = useRef<boolean>(state.switchClosed);
+  switchClosedRef.current = state.switchClosed;
   const pausedRef = useRef<boolean>(paused);
   pausedRef.current = paused;
+  const endHandDragRef = useRef<(() => void) | null>(null);
+
+  // Stop any active hand drag immediately if power is cut or right hand is hidden
+  useEffect(() => {
+    if (!isHandDisplayed) {
+      endHandDragRef.current?.();
+      if (isAutoRotatingHandRef.current) {
+        handRollAngleRef.current = targetHandRollRef.current;
+        isAutoRotatingHandRef.current = false;
+        syncDisplayedDeg(handRollAngleRef.current);
+      }
+    }
+  }, [isHandDisplayed]);
 
   // Automatically align right-hand preset angle ONLY when:
   // 1) Turning right-hand model ON or reversing currentDir (apply exact preset immediately),
-  // 2) Switching compass placement (below <-> above) (smooth short roll animation around wire).
+  // 2) Switching compass placement (below <-> above) (smooth short roll animation around wire when powered).
   // Adjusting currentAmp, distanceCm, camera orbit, pause, or toggles NEVER overrides the user's manual roll angle.
   useEffect(() => {
     const presetRoll = getOerstedPresetRollRad(state.currentDir, state.placement);
@@ -181,10 +216,11 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
       return;
     }
 
-    if (!wasShowing || pausedRef.current || prevDir !== state.currentDir) {
+    if (!wasShowing || pausedRef.current || !switchClosedRef.current || prevDir !== state.currentDir) {
       handRollAngleRef.current = presetRoll;
       targetHandRollRef.current = presetRoll;
       isAutoRotatingHandRef.current = false;
+      syncDisplayedDeg(presetRoll);
       if (handPivotRef.current) {
         handPivotRef.current.rotation.z = presetRoll;
       }
@@ -424,8 +460,9 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
     }
 
     // Interactive 360°-Rotatable Right-Hand Grip Model around the N-S wire center axis (x=0, y=0)
-    if (showRightHand && handReady) {
-      const showHandGuides = state.switchClosed && !hideResult;
+    // Shown ONLY when BOTH circuit is powered AND right-hand model toggle is enabled.
+    if (isHandDisplayed && handReady) {
+      const showHandGuides = !hideResult;
       const hand = createRightHandGripGLB('wire', {
         uniformScale: OERSTED_HAND_SCALE,
         theme,
@@ -581,7 +618,7 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
 
             const onDown = (e: PointerEvent) => {
               if (draggingHand) return;
-              if (!showRightHandRef.current || !handPivotRef.current) return;
+              if (!isHandDisplayedRef.current || !handPivotRef.current) return;
               if (e.pointerType === 'mouse' && e.button !== 0) return;
 
               toNDC(e);
@@ -626,7 +663,7 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
                 if (
                   e.pointerType === 'mouse' &&
                   e.buttons === 0 &&
-                  showRightHandRef.current &&
+                  isHandDisplayedRef.current &&
                   handHitTargetsRef.current.length > 0
                 ) {
                   const rect = dom.getBoundingClientRect();
@@ -658,6 +695,7 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
                   prevPolarAngle = currAngle;
                   handRollAngleRef.current += dAngle;
                   handPivotRef.current.rotation.z = handRollAngleRef.current;
+                  syncDisplayedDeg(handRollAngleRef.current);
                 }
               } else {
                 const dx = e.clientX - prevClientX;
@@ -689,6 +727,7 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
                   const projPx = (dx * sx + dy * sy) / sLen;
                   handRollAngleRef.current += projPx * 0.014;
                   handPivotRef.current.rotation.z = handRollAngleRef.current;
+                  syncDisplayedDeg(handRollAngleRef.current);
                 }
               }
             };
@@ -709,6 +748,7 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
               controls.enabled = true;
               dom.style.cursor = '';
             };
+            endHandDragRef.current = endHandDrag;
 
             const onUp = (e: PointerEvent) => {
               if (dragPointerId !== null && e.pointerId !== dragPointerId) return;
@@ -743,6 +783,7 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
                     handRollAngleRef.current += diff * Math.min(1, dt * 11);
                   }
                   handPivotRef.current.rotation.z = handRollAngleRef.current;
+                  syncDisplayedDeg(handRollAngleRef.current);
                 }
                 // Animate current charge pulses along wire
                 if (pulseActiveRef.current) {
@@ -756,6 +797,7 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
               },
               onCleanup: () => {
                 endHandDrag();
+                endHandDragRef.current = null;
                 dom.removeEventListener('pointerdown', onDown, true);
                 window.removeEventListener('pointermove', onMove);
                 window.removeEventListener('pointerup', onUp);
@@ -775,10 +817,17 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
           <span className="em-status-pill">
             {hideResult ? '磁針偏轉已隱藏（請先預測）' : `磁針 N 極：${result.deflectionTextZh}`}
           </span>
-          {showRightHand && (
+          {isHandDisplayed && (
             <span className="em-status-pill em-chip-b">拖曳手勢繞導線旋轉</span>
           )}
         </div>
+
+        {/* Temporary calibration readout for live hand roll angle (0°–359°) */}
+        {isHandDisplayed && (
+          <div className="em-stage-bottom-right" aria-live="polite">
+            <span className="em-status-pill em-chip-i">手勢角度：{displayHandDeg}°</span>
+          </div>
+        )}
 
         <PredictionOverlay
           prediction={prediction}
