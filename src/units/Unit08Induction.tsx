@@ -17,8 +17,11 @@ import { InductionGeneratorPanel } from '../components/InductionGeneratorPanel';
 import {
   createBarMagnet3D,
   createClosedFieldLoop3D,
+  createDetachedTangentArrow3D,
+  getArrowColorHex,
   makeTextSprite,
 } from '../three/primitives';
+import { createKeepOutAnchor } from '../three/labelManager';
 import { clearGroup } from '../three/webgl';
 import { UnitCommonProps } from '../types/app';
 
@@ -155,10 +158,12 @@ export const Unit08Induction: React.FC<UnitCommonProps> = ({
         polarity: lab.magnetPolarity,
       };
       const rings = lab.magnetStrength === 3 ? [0.46, 0.85, 1.32] : lab.magnetStrength === 1 ? [0.65] : [0.52, 1.0];
+      const bHex = getArrowColorHex('B', theme);
       const loops = generateBarMagnetFieldLines(cfg, rings, 4);
       for (const lp of loops) {
         magGrp.add(
           createClosedFieldLoop3D(lp.points, lp.exteriorArrowIdx, lp.interiorArrowIdx, {
+            colorHex: bHex,
             opacity: 0.56,
             tubeRadius: 0.014,
             showInteriorArrow: false,
@@ -220,21 +225,26 @@ export const Unit08Induction: React.FC<UnitCommonProps> = ({
     coilHit.name = 'drag-coil';
     coilGrp.add(coilHit);
 
-    // Dynamic Induced Current Arrows along the front of the coil (toggled & oriented live in onFrame!)
+    // Dynamic Detached Complete Induced Current Arrows outside the front of the coil (zero beads!)
     const indArrows = new THREE.Group();
-    const arrowMat = new THREE.MeshStandardMaterial({
-      color: PHYSICS_COLORS.currentHex,
-      emissive: PHYSICS_COLORS.currentHex,
-      emissiveIntensity: 0.55,
-    });
+    const iHex = getArrowColorHex('I', theme);
     for (let k = -1; k <= 1; k++) {
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.105, 0.28, 12), arrowMat);
-      cone.position.set(k * 0.65, 0, coilR + 0.14);
-      indArrows.add(cone);
+      const arrowHolder = new THREE.Group();
+      arrowHolder.position.set(k * 0.65, 0, coilR + 0.22);
+      const detArrow = createDetachedTangentArrow3D(
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(0, 1, 0),
+        new THREE.Vector3(0, 0, 0),
+        { offsetDist: 0, length: 0.48, shaftRadius: 0.028, colorHex: iHex, registerKeepOut: false }
+      );
+      arrowHolder.add(detArrow);
+      indArrows.add(arrowHolder);
     }
     indArrows.visible = false;
     coilGrp.add(indArrows);
     inducedArrowGroupRef.current = indArrows;
+
+    coilGrp.add(createKeepOutAnchor(38, 1.5));
 
     // Leads down to Switch & 3D Galvanometer below coil
     const meterY = -2.0;

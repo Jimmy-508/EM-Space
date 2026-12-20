@@ -11,7 +11,12 @@ import {
 import { PHYSICS_COLORS } from '../physics/constants';
 import { CameraPreset, ThreeViewport } from './ThreeViewport';
 import { PredictionOverlay } from './PredictionOverlay';
-import { createVectorArrow3D, makeTextSprite } from '../three/primitives';
+import {
+  createVectorArrow3D,
+  getArrowColorHex,
+  makeTextSprite,
+} from '../three/primitives';
+import { createKeepOutAnchor } from '../three/labelManager';
 import { clearGroup } from '../three/webgl';
 import { PredictionState, ThemeMode } from '../types/app';
 
@@ -109,9 +114,9 @@ export const InductionGeneratorPanel: React.FC<InductionGeneratorPanelProps> = (
       galvoNeedleRef.current.rotation.z = currentGalvoRadRef.current;
     }
 
-    // Dynamic gold current arrows along Arm A (-cos, -sin) and Arm B (+cos, +sin)
-    const posA = new THREE.Vector3(-Math.cos(rad) * COIL_R, -Math.sin(rad) * COIL_R, 0);
-    const posB = new THREE.Vector3(Math.cos(rad) * COIL_R, Math.sin(rad) * COIL_R, 0);
+    // Detach gold I arrows radially outward from Arm A & Arm B so they never embed into copper coil!
+    const posA = new THREE.Vector3(-Math.cos(rad) * (COIL_R + 0.22), -Math.sin(rad) * (COIL_R + 0.22), 0);
+    const posB = new THREE.Vector3(Math.cos(rad) * (COIL_R + 0.22), Math.sin(rad) * (COIL_R + 0.22), 0);
     const magScale = Math.min(1.15, Math.max(0.35, Math.abs(frame.inducedCurrent) / 85));
     const vis = showCurrentRef.current && frame.armACurrentSign !== 0;
 
@@ -134,16 +139,17 @@ export const InductionGeneratorPanel: React.FC<InductionGeneratorPanelProps> = (
 
   const buildCurrentArrow = (): THREE.Group => {
     const g = new THREE.Group();
+    const iHex = getArrowColorHex('I', theme);
     const mat = new THREE.MeshStandardMaterial({
-      color: PHYSICS_COLORS.currentHex,
-      emissive: PHYSICS_COLORS.currentHex,
+      color: iHex,
+      emissive: iHex,
       emissiveIntensity: 0.42,
       roughness: 0.3,
     });
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.72, 12), mat);
-    shaft.position.y = 0.36;
-    const head = new THREE.Mesh(new THREE.ConeGeometry(0.125, 0.3, 14), mat);
-    head.position.y = 0.87;
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.68, 12), mat);
+    shaft.position.y = 0.34;
+    const head = new THREE.Mesh(new THREE.ConeGeometry(0.118, 0.28, 14), mat);
+    head.position.y = 0.82;
     g.add(shaft, head);
     return g;
   };
@@ -176,7 +182,7 @@ export const InductionGeneratorPanel: React.FC<InductionGeneratorPanelProps> = (
           new THREE.Vector3(-1.1, 1.44, -0.45),
           new THREE.Vector3(1, 0, 0),
           2.2,
-          PHYSICS_COLORS.fieldHex,
+          getArrowColorHex('B', theme),
           { shaftRadius: 0.03 }
         )
       );
@@ -288,8 +294,19 @@ export const InductionGeneratorPanel: React.FC<InductionGeneratorPanelProps> = (
     brush2.position.set(ringR + 0.16, 0, ring2Z);
     root.add(brush1, brush2);
 
-    const ringLbl = makeTextSprite('兩個完整集電環與電刷', { color: '#CBD5E1', scale: 0.34 });
-    ringLbl.position.set(0, 0.84, 1.66);
+    // Protect dual slip rings & brushes with keep-out obstacles so label glides neatly to side!
+    const ringKeep = createKeepOutAnchor(46, 2.2);
+    ringKeep.position.set(0, 0, 1.66);
+    root.add(ringKeep);
+
+    const ringLbl = makeTextSprite('兩個完整集電環與電刷', {
+      color: '#CBD5E1',
+      category: 'aux',
+      shortText: '雙集電環',
+      minOffsetPx: 44,
+      preferAngleRad: Math.PI / 4,
+    });
+    ringLbl.position.set(0, 0.36, 1.66);
     root.add(ringLbl);
 
     // 4. External Circuit + 3D Galvanometer (G) below slip rings

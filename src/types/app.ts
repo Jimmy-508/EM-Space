@@ -14,6 +14,7 @@ export interface PredictionState {
 export interface UnitCommonProps {
   theme: ThemeMode;
   paused: boolean;
+  showLabels?: boolean;
   resetSignal: number;
   prediction: PredictionState;
   onRevealPrediction: () => void;

@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { PHYSICS_COLORS } from '../physics/constants';
 import { Vec3 } from '../physics/vec3';
-import { makeTextSprite, toThreeVec } from './primitives';
+import { getArrowColorHex, makeTextSprite, toThreeVec } from './primitives';
+import { createKeepOutAnchor } from './labelManager';
 
 /**
  * GLB-Based Anatomical 3D RIGHT HAND Loader & Orientation Module
@@ -121,6 +122,14 @@ function buildCompactArrow(
   holder.position.copy(start);
   holder.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
   group.add(holder);
+
+  // Protect arrow shaft & tip from any overlapping smart labels
+  const tipKeep = createKeepOutAnchor(30, 2.0);
+  tipKeep.position.copy(end);
+  const midKeep = createKeepOutAnchor(20, 1.2);
+  midKeep.position.copy(start).lerp(end, 0.5);
+  group.add(tipKeep, midKeep);
+
   return group;
 }
 
@@ -158,19 +167,29 @@ export function createRightHandGripGLB(
   root.add(handMesh);
 
   const S = uniformScale;
-  const thumbColor = mode === 'wire' ? PHYSICS_COLORS.currentHex : PHYSICS_COLORS.poleNHex;
-  const fingerColor = mode === 'wire' ? PHYSICS_COLORS.fieldHex : PHYSICS_COLORS.currentHex;
+  const thumbColor = mode === 'wire' ? getArrowColorHex('I', theme) : PHYSICS_COLORS.poleNHex;
+  const fingerColor = mode === 'wire' ? getArrowColorHex('B', theme) : getArrowColorHex('I', theme);
+
+  // Keep-out obstacles protecting GLB right-hand thumb, curled fingers, and palm from label overlap
+  const handKeepPts: [number, number, number, number][] = [
+    [0.0, 0.11 * S, 0.01 * S, 28],   // thumb tip
+    [-0.03 * S, 0.01 * S, 0.02 * S, 36], // front curled fingers
+    [0.02 * S, 0.01 * S, 0.0, 32],   // palm body
+  ];
+  for (const [kx, ky, kz, kr] of handKeepPts) {
+    const ko = createKeepOutAnchor(kr, 1.8);
+    ko.position.set(kx, ky, kz);
+    root.add(ko);
+  }
 
   if (showGuides) {
-    // Thumb direction arrow parallel to +Y, positioned slightly outside thumb on -X/+Z side (zero mesh overlap)
-    const tStart = new THREE.Vector3(-0.042 * S, 0.045 * S, 0.045 * S);
-    const tEnd = new THREE.Vector3(-0.042 * S, 0.155 * S, 0.045 * S);
+    // Thumb direction arrow parallel to +Y, positioned cleanly outside thumb on -X/+Z side
+    const tStart = new THREE.Vector3(-0.046 * S, 0.048 * S, 0.046 * S);
+    const tEnd = new THREE.Vector3(-0.046 * S, 0.156 * S, 0.046 * S);
     root.add(buildCompactArrow(tStart, tEnd, thumbColor, 0.003 * S));
 
-    // Curved arc hugging outside the curled fingers on the front (-X) side in exact CCW sense around +Y:
-    // x = R*cos(a), z = -R*sin(a), increasing a = CCW from +Y!
-    // Front face is -X (a = pi), so sweeping a from 0.68*pi -> 1.34*pi crosses cleanly across the front!
-    const arcR = (mode === 'wire' ? 0.056 : 0.068) * S;
+    // Curved arc hugging outside the curled fingers on the front (-X) side in exact CCW sense around +Y
+    const arcR = (mode === 'wire' ? 0.062 : 0.072) * S;
     const arcY = 0.006 * S;
     const pts: THREE.Vector3[] = [];
     for (let i = 0; i <= 22; i++) {
@@ -192,10 +211,14 @@ export function createRightHandGripGLB(
     const lastPt = pts[pts.length - 1];
     const prevPt = pts[pts.length - 2];
     const tan = lastPt.clone().sub(prevPt).normalize();
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.0072 * S, 0.018 * S, 14), fMat);
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.0074 * S, 0.019 * S, 14), fMat);
     cone.position.copy(lastPt);
     cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tan);
     root.add(cone);
+
+    const tipKeep = createKeepOutAnchor(28, 1.8);
+    tipKeep.position.copy(lastPt);
+    root.add(tipKeep);
 
     // For Unit 04 coil grip, add a subtle reference coil-axis ring inside the grip hollow (r = 0.011 < 0.0157m)
     if (mode === 'coil') {
@@ -225,20 +248,22 @@ export function createRightHandGripGLB(
       color: mode === 'wire' ? '#FBBF24' : '#FCA5A5',
       bgColor: 'rgba(15, 23, 42, 0.92)',
       borderColor: mode === 'wire' ? '#F59E0B' : '#EF4444',
-      fontSize: 36,
-      scale: 0.38,
+      category: 'vector',
+      minOffsetPx: 30,
+      preferAngleRad: -Math.PI / 2,
     });
-    thumbLabel.position.set(-0.048 * S, 0.175 * S, 0.045 * S);
+    thumbLabel.position.set(-0.046 * S, 0.156 * S, 0.046 * S);
     root.add(thumbLabel);
 
     const fingerLabel = makeTextSprite(mode === 'wire' ? '四指：B 磁場' : '四指：I 電流', {
       color: mode === 'wire' ? '#38BDF8' : '#FBBF24',
       bgColor: 'rgba(15, 23, 42, 0.92)',
       borderColor: mode === 'wire' ? '#38BDF8' : '#F59E0B',
-      fontSize: 36,
-      scale: 0.38,
+      category: 'vector',
+      minOffsetPx: 32,
+      preferAngleRad: Math.PI / 3,
     });
-    fingerLabel.position.set(-0.068 * S, -0.055 * S, 0.072 * S);
+    fingerLabel.position.set(-0.062 * S, -0.01 * S, 0.056 * S);
     root.add(fingerLabel);
   }
 
@@ -310,6 +335,18 @@ export function createRightHandOpenPalmGLB(
 
   const S = uniformScale;
 
+  // Keep-out obstacles protecting GLB open-palm thumb, fingers, and palm center from any label overlap
+  const palmKeepPts: [number, number, number, number][] = [
+    [0.015 * S, 0.055 * S, 0.01 * S, 36], // palm center
+    [0.002 * S, 0.145 * S, 0.004 * S, 30], // four fingertips
+    [0.105 * S, 0.035 * S, 0.004 * S, 26], // thumb tip
+  ];
+  for (const [kx, ky, kz, kr] of palmKeepPts) {
+    const ko = createKeepOutAnchor(kr, 2.0);
+    ko.position.set(kx, ky, kz);
+    root.add(ko);
+  }
+
   // Arrow endpoints match EM-Hand-Lab's exact calibrated GLB anchor points!
   if (showArrows) {
     // Gold arrow along Thumb (+X = I)
@@ -317,7 +354,7 @@ export function createRightHandOpenPalmGLB(
       buildCompactArrow(
         new THREE.Vector3(0.118 * S, 0.035 * S, 0.004 * S),
         new THREE.Vector3(0.195 * S, 0.035 * S, 0.004 * S),
-        PHYSICS_COLORS.currentHex,
+        getArrowColorHex('I', theme),
         0.003 * S
       )
     );
@@ -326,7 +363,7 @@ export function createRightHandOpenPalmGLB(
       buildCompactArrow(
         new THREE.Vector3(0.002 * S, 0.165 * S, 0.004 * S),
         new THREE.Vector3(0.002 * S, 0.242 * S, 0.004 * S),
-        PHYSICS_COLORS.fieldHex,
+        getArrowColorHex('B', theme),
         0.003 * S
       )
     );
@@ -335,7 +372,7 @@ export function createRightHandOpenPalmGLB(
       buildCompactArrow(
         new THREE.Vector3(0.015 * S, 0.055 * S, 0.022 * S),
         new THREE.Vector3(0.015 * S, 0.055 * S, 0.115 * S),
-        PHYSICS_COLORS.forceHex,
+        getArrowColorHex('F', theme),
         0.0034 * S
       )
     );
@@ -346,30 +383,30 @@ export function createRightHandOpenPalmGLB(
       color: '#FBBF24',
       bgColor: 'rgba(15, 23, 42, 0.92)',
       borderColor: '#F59E0B',
-      fontSize: 36,
-      scale: 0.36,
+      category: 'vector',
+      minOffsetPx: 28,
     });
-    thumbTag.position.set(0.228 * S, 0.035 * S, 0.004 * S);
+    thumbTag.position.set(0.195 * S, 0.035 * S, 0.004 * S);
     root.add(thumbTag);
 
     const fingersTag = makeTextSprite('四指：B', {
       color: '#38BDF8',
       bgColor: 'rgba(15, 23, 42, 0.92)',
       borderColor: '#38BDF8',
-      fontSize: 36,
-      scale: 0.36,
+      category: 'vector',
+      minOffsetPx: 28,
     });
-    fingersTag.position.set(0.002 * S, 0.272 * S, 0.004 * S);
+    fingersTag.position.set(0.002 * S, 0.242 * S, 0.004 * S);
     root.add(fingersTag);
 
     const palmTag = makeTextSprite('掌心：F', {
       color: '#4ADE80',
       bgColor: 'rgba(15, 23, 42, 0.92)',
       borderColor: '#22C55E',
-      fontSize: 36,
-      scale: 0.36,
+      category: 'vector',
+      minOffsetPx: 28,
     });
-    palmTag.position.set(0.015 * S, 0.055 * S, 0.145 * S);
+    palmTag.position.set(0.015 * S, 0.055 * S, 0.115 * S);
     root.add(palmTag);
   }
 

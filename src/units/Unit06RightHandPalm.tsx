@@ -12,7 +12,12 @@ import { CARDINAL_LABELS_ZH, CARDINAL_SHORT_ZH, CardinalDir } from '../physics/v
 import { PHYSICS_COLORS } from '../physics/constants';
 import { CameraPreset, ThreeViewport } from '../components/ThreeViewport';
 import { PredictionOverlay } from '../components/PredictionOverlay';
-import { createVectorArrow3D, makeTextSprite, toThreeVec } from '../three/primitives';
+import {
+  createVectorArrow3D,
+  getArrowColorHex,
+  makeTextSprite,
+  toThreeVec,
+} from '../three/primitives';
 import {
   createRightHandOpenPalmGLB,
   isRightHandLoaded,
@@ -258,6 +263,10 @@ export const Unit06RightHandPalm: React.FC<UnitCommonProps> = ({
     }
     group.add(uMagnet);
 
+    const iHex = getArrowColorHex('I', theme);
+    const bHex = getArrowColorHex('B', theme);
+    const fHex = getArrowColorHex('F', theme);
+
     // 2. Uniform Magnetic Field B Arrows between magnet poles
     if (showArrows && !hideField) {
       const bDir = toThreeVec(result.bUnit);
@@ -275,51 +284,56 @@ export const Unit06RightHandPalm: React.FC<UnitCommonProps> = ({
 
       offsets.forEach((orig, idx) => {
         group.add(
-          createVectorArrow3D(orig, bDir, 1.8, PHYSICS_COLORS.fieldHex, {
+          createVectorArrow3D(orig, bDir, 1.8, bHex, {
             shaftRadius: 0.032,
             headLength: 0.24,
             label: idx === 2 ? 'B 磁場' : undefined,
             labelColor: '#38BDF8',
-            labelScale: 0.48,
           })
         );
       });
     }
 
-    // 3. Movable Current-Carrying Conductor Rod + I and F arrows
+    // 3. Movable Current-Carrying Conductor Rod + Detached I and F arrows
     const wireGrp = new THREE.Group();
     wireGrp.position.copy(currentOffsetRef.current);
 
     const rodDir = toThreeVec(result.wireAxisUnit);
     const rodLen = 3.1;
     const rodMesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.085, 0.085, rodLen, 18),
+      new THREE.CylinderGeometry(0.082, 0.082, rodLen, 18),
       new THREE.MeshStandardMaterial({
-        color: state.switchClosed ? PHYSICS_COLORS.currentHex : PHYSICS_COLORS.copperHex,
+        color: state.switchClosed ? PHYSICS_COLORS.copperHex : 0x78716c,
         metalness: 0.65,
-        roughness: 0.25,
-        emissive: state.switchClosed ? PHYSICS_COLORS.currentHex : 0x000000,
-        emissiveIntensity: state.switchClosed ? 0.28 : 0,
+        roughness: 0.28,
       })
     );
     rodMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), rodDir);
     wireGrp.add(rodMesh);
 
     if (showArrows && state.switchClosed) {
-      // Gold Current arrow I along rod
+      // Offset Gold Current arrow cleanly beside the conductor rod (never embedded inside the rod!)
+      const sepDir =
+        result.forceMagnitude > 0.05
+          ? toThreeVec(result.fUnit).negate()
+          : new THREE.Vector3(0, 1, 0).cross(rodDir);
+      if (sepDir.lengthSq() < 1e-4) sepDir.set(1, 0, 0);
+      sepDir.normalize();
+
+      const iOrigin = rodDir.clone().multiplyScalar(-0.75).addScaledVector(sepDir, 0.26);
+      const iLabel =
+        result.cardinalI === '+z'
+          ? 'I 電流 (⊙)'
+          : result.cardinalI === '-z'
+            ? 'I 電流 (⊗)'
+            : 'I 電流';
+
       wireGrp.add(
-        createVectorArrow3D(
-          rodDir.clone().multiplyScalar(-0.7),
-          rodDir,
-          1.75,
-          PHYSICS_COLORS.currentHex,
-          {
-            shaftRadius: 0.052,
-            label: 'I 電流',
-            labelColor: '#FBBF24',
-            labelScale: 0.52,
-          }
-        )
+        createVectorArrow3D(iOrigin, rodDir, 1.75, iHex, {
+          shaftRadius: 0.048,
+          label: iLabel,
+          labelColor: '#FBBF24',
+        })
       );
     }
 
@@ -328,19 +342,12 @@ export const Unit06RightHandPalm: React.FC<UnitCommonProps> = ({
       const fDir = toThreeVec(result.fUnit);
       const fLen = 0.85 + result.sinTheta * 1.15;
       wireGrp.add(
-        createVectorArrow3D(
-          new THREE.Vector3(0, 0, 0),
-          fDir,
-          fLen,
-          PHYSICS_COLORS.forceHex,
-          {
-            shaftRadius: 0.06,
-            headLength: 0.34,
-            label: 'F 受力',
-            labelColor: '#4ADE80',
-            labelScale: 0.56,
-          }
-        )
+        createVectorArrow3D(new THREE.Vector3(0, 0, 0), fDir, fLen, fHex, {
+          shaftRadius: 0.056,
+          headLength: 0.34,
+          label: 'F 受力',
+          labelColor: '#4ADE80',
+        })
       );
     }
 

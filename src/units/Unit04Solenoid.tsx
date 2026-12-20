@@ -4,6 +4,7 @@ import {
   analyzeSolenoid,
   CoilMode,
   DEFAULT_SOLENOID_STATE,
+  generateCoilHelixPoints,
   generateFullCoilCircuitPath,
   generateSolenoidFieldLoops,
   getCoilGeometryParams,
@@ -17,9 +18,12 @@ import {
   createBattery3D,
   createClosedFieldLoop3D,
   createCompass3D,
+  createDetachedTangentArrow3D,
+  getArrowColorHex,
   makeTextSprite,
   toThreeVec,
 } from '../three/primitives';
+import { createKeepOutAnchor } from '../three/labelManager';
 import {
   createRightHandGripGLB,
   isRightHandLoaded,
@@ -149,33 +153,101 @@ export const Unit04Solenoid: React.FC<UnitCommonProps> = ({
     battery.position.set(0, -2.15, 0);
     group.add(battery);
 
-    // 3. Directional current cones strictly along the directed curve (+ -> -)
+    // Keep-out obstacle protecting solenoid body so labels stay neatly clear of windings
+    group.add(createKeepOutAnchor(44, 1.5));
+
+    // 3. Detached Complete Tangent Current Arrows OUTSIDE the coil & leads (zero "beads on wire"!)
     if (state.switchClosed) {
-      const coneCount = state.mode === 'single' ? 6 : Math.min(18, coilGeo.effectiveTurns * 2 + 4);
-      const coneGeo = new THREE.ConeGeometry(0.095, 0.24, 12);
-      const coneMat = new THREE.MeshStandardMaterial({
-        color: PHYSICS_COLORS.currentHex,
-        emissive: PHYSICS_COLORS.currentHex,
-        emissiveIntensity: 0.4,
-        roughness: 0.25,
-      });
-      for (let i = 1; i <= coneCount; i++) {
-        const u = i / (coneCount + 1);
-        const pos = curve.getPoint(u);
-        const tan = curve.getTangent(u).normalize();
-        const cone = new THREE.Mesh(coneGeo, coneMat);
-        cone.position.copy(pos);
-        cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tan);
-        group.add(cone);
+      const iHex = getArrowColorHex('I', theme);
+      const helixVecs = generateCoilHelixPoints(state, 28, true).map(toThreeVec);
+      const helixCurve = new THREE.CatmullRomCurve3(helixVecs, false, 'catmullrom', 0.12);
+
+      // Place cleanly spaced detached tangent arrows radially outside the coil surface!
+      // Single loop: 4 arrows around circle (0°, 90°, 180°, 270°) so both side & end-face views are crystal clear.
+      // Multi / Solenoid: clean front-facing (+Z) & top/bottom arrows along the actual helix tangent.
+      if (state.mode === 'single') {
+        const samples = [0.12, 0.37, 0.62, 0.87];
+        for (const u of samples) {
+          const pos = helixCurve.getPoint(u);
+          const tan = helixCurve.getTangent(u).normalize();
+          const out = new THREE.Vector3(0, pos.y, pos.z).normalize();
+          group.add(
+            createDetachedTangentArrow3D(pos, tan, out, {
+              offsetDist: 0.24,
+              length: 0.52,
+              shaftRadius: 0.032,
+              colorHex: iHex,
+            })
+          );
+        }
+      } else {
+        const turns = coilGeo.effectiveTurns;
+        // Pick up to 4 evenly distributed turns across the front (+Z) face + 2 on top/back for end-face readability
+        const arrowCount = Math.min(4, turns);
+        for (let k = 0; k < arrowCount; k++) {
+          const turnIdx = arrowCount === 1 ? 0 : Math.round((k / (arrowCount - 1)) * (turns - 1));
+          // In generateCoilHelixPoints, phi starts at -pi/2 (bottom); phi = 0 (front +Z) is at +0.25 of each turn!
+          const uGeom = (turnIdx + 0.25) / turns;
+          const uDir = state.batteryPolarity === 1 ? uGeom : 1 - uGeom;
+          const clampedU = Math.max(0.03, Math.min(0.97, uDir));
+          const pos = helixCurve.getPoint(clampedU);
+          const tan = helixCurve.getTangent(clampedU).normalize();
+          const out = new THREE.Vector3(0, pos.y, pos.z).normalize();
+          group.add(
+            createDetachedTangentArrow3D(pos, tan, out, {
+              offsetDist: 0.22,
+              length: 0.46,
+              shaftRadius: 0.028,
+              colorHex: iHex,
+            })
+          );
+        }
+
+        // Two additional radial arrows on top (+Y) and bottom (-Y) near center so end-face views clearly show CW/CCW!
+        for (const phase of [0.5, 0.02]) {
+          const midTurn = Math.floor(turns / 2);
+          const uGeom = Math.min(0.96, (midTurn + phase) / turns);
+          const uDir = state.batteryPolarity === 1 ? uGeom : 1 - uGeom;
+          const pos = helixCurve.getPoint(uDir);
+          const tan = helixCurve.getTangent(uDir).normalize();
+          const out = new THREE.Vector3(0, pos.y, pos.z).normalize();
+          group.add(
+            createDetachedTangentArrow3D(pos, tan, out, {
+              offsetDist: 0.22,
+              length: 0.42,
+              shaftRadius: 0.026,
+              colorHex: iHex,
+              registerKeepOut: false,
+            })
+          );
+        }
       }
 
-      // Glowing current tracer orb for "追蹤電流" mode
+      // Two clean detached arrows on the bottom battery leads showing exact '+' exit & '-' entry
+      const leadOutX = coilGeo.length * 0.5 + 0.35;
+      const dirSign = state.batteryPolarity; // +1: flows left out of '+' (-X), up left lead, down right lead into '-' (+X)
+      group.add(
+        createDetachedTangentArrow3D(
+          new THREE.Vector3(-leadOutX, -1.65, 0),
+          new THREE.Vector3(0, dirSign, 0),
+          new THREE.Vector3(-1, 0, 0),
+          { offsetDist: 0.2, length: 0.46, shaftRadius: 0.028, colorHex: iHex, registerKeepOut: false }
+        ),
+        createDetachedTangentArrow3D(
+          new THREE.Vector3(leadOutX, -1.65, 0),
+          new THREE.Vector3(0, -dirSign, 0),
+          new THREE.Vector3(1, 0, 0),
+          { offsetDist: 0.2, length: 0.46, shaftRadius: 0.028, colorHex: iHex, registerKeepOut: false }
+        )
+      );
+
+      // Glowing current tracer orb for "追蹤電流" mode (preserved intact!)
       const tracer = new THREE.Mesh(
-        new THREE.SphereGeometry(0.16, 16, 16),
+        new THREE.SphereGeometry(0.14, 16, 16),
         new THREE.MeshStandardMaterial({
           color: 0xfef08a,
-          emissive: PHYSICS_COLORS.currentHex,
-          emissiveIntensity: 0.9,
+          emissive: iHex,
+          emissiveIntensity: 0.85,
         })
       );
       tracer.visible = traceCurrent;
@@ -185,10 +257,12 @@ export const Unit04Solenoid: React.FC<UnitCommonProps> = ({
 
     // 4. Closed 3D magnetic field lines (internal S -> N, external N -> S)
     if (showFieldLines && state.switchClosed && !hideField) {
+      const bHex = getArrowColorHex('B', theme);
       const loops = generateSolenoidFieldLoops(state);
       for (const lp of loops) {
         group.add(
           createClosedFieldLoop3D(lp.points, lp.exteriorArrowIdx, lp.interiorArrowIdx, {
+            colorHex: bHex,
             opacity: 0.72,
             showInteriorArrow: true,
           })

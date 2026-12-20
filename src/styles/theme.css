@@ -336,6 +336,24 @@ select {
   overflow: hidden;
 }
 
+.em-label-leader-svg,
+.em-label-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 6;
+}
+
+.em-smart-label {
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(3px);
+  line-height: 1.25;
+  letter-spacing: 0.01em;
+}
+
 .em-2d-viewport {
   display: flex;
   align-items: center;

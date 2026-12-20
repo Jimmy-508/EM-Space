@@ -2,6 +2,8 @@ import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { disposeObject3D, isWebGLAvailable } from '../three/webgl';
+import { SmartLabelController } from '../three/labelManager';
+import { useDisplaySettings } from '../context/DisplayContext';
 
 export interface CameraPreset {
   position: [number, number, number];
@@ -73,6 +75,14 @@ export const ThreeViewport: React.FC<ThreeViewportProps> = ({
   className = '',
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const labelLayerRef = useRef<HTMLDivElement | null>(null);
+  const leaderSvgRef = useRef<SVGSVGElement | null>(null);
+  const { showLabels } = useDisplaySettings();
+  const showLabelsRef = useRef(showLabels);
+  showLabelsRef.current = showLabels;
+  const themeRef = useRef(theme);
+  themeRef.current = theme;
+
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
 
@@ -290,6 +300,10 @@ export const ThreeViewport: React.FC<ThreeViewportProps> = ({
     scene.add(ambient, hemi, dir1, dir2);
 
     const hooks = onInit({ scene, camera, controls, renderer }) || {};
+    const labelController =
+      labelLayerRef.current && leaderSvgRef.current
+        ? new SmartLabelController(labelLayerRef.current, leaderSvgRef.current)
+        : null;
 
     let prevWidth = width;
     let prevHeight = height;
@@ -342,11 +356,17 @@ export const ThreeViewport: React.FC<ThreeViewportProps> = ({
 
       controls.update();
       renderer.render(scene, camera);
+
+      labelController?.update(scene, camera, prevWidth, prevHeight, rawDt, {
+        showLabels: showLabelsRef.current,
+        theme: themeRef.current,
+      });
     };
     rafId = requestAnimationFrame(animate);
 
     return () => {
       cancelAnimationFrame(rafId);
+      labelController?.dispose();
       resizeObserver.disconnect();
       domEl.removeEventListener('pointerdown', onPointerDownDual, true);
       window.removeEventListener('pointermove', onPointerMoveDual);
@@ -403,6 +423,17 @@ export const ThreeViewport: React.FC<ThreeViewportProps> = ({
       className={`em-three-viewport ${className}`}
       role="region"
       aria-label={ariaLabel}
-    />
+    >
+      <svg
+        ref={leaderSvgRef}
+        className="em-label-leader-svg"
+        aria-hidden="true"
+      />
+      <div
+        ref={labelLayerRef}
+        className="em-label-overlay"
+        aria-hidden="true"
+      />
+    </div>
   );
 };

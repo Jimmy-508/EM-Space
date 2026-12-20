@@ -12,6 +12,7 @@ import { PredictionOverlay } from '../components/PredictionOverlay';
 import {
   createCompass3D,
   createVectorArrow3D,
+  getArrowColorHex,
   toThreeVec,
 } from '../three/primitives';
 import {
@@ -112,28 +113,30 @@ export const Unit03StraightWire: React.FC<UnitCommonProps> = ({
     const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 6.2, 20), wireMat);
     group.add(wire);
 
-    // Current direction arrow + animated charge pulses
+    // Detached current direction arrow + subtle flow pulses (never bulky beads!)
+    const iHex = getArrowColorHex('I', theme);
+    const bHex = getArrowColorHex('B', theme);
     if (state.switchClosed) {
       const sign = state.currentSign;
       group.add(
         createVectorArrow3D(
-          new THREE.Vector3(0.32, sign === 1 ? 0.5 : 1.75, 0),
+          new THREE.Vector3(0.36, sign === 1 ? 0.55 : 1.75, 0),
           new THREE.Vector3(0, sign, 0),
-          1.2,
-          PHYSICS_COLORS.currentHex,
-          { label: sign === 1 ? 'I 向上' : 'I 向下', labelColor: '#FBBF24', labelScale: 0.44 }
+          1.22,
+          iHex,
+          { label: sign === 1 ? 'I 向上' : 'I 向下', labelColor: '#FBBF24' }
         )
       );
 
-      const pulseGeo = new THREE.SphereGeometry(0.088, 12, 12);
+      const pulseGeo = new THREE.SphereGeometry(0.052, 10, 10);
       const pulseMat = new THREE.MeshStandardMaterial({
         color: 0xfef08a,
-        emissive: PHYSICS_COLORS.currentHex,
-        emissiveIntensity: 0.75,
+        emissive: iHex,
+        emissiveIntensity: 0.65,
       });
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; i < 4; i++) {
         const m = new THREE.Mesh(pulseGeo, pulseMat);
-        m.position.set(0, -2.5 + i * 1.0, 0);
+        m.position.set(0, -2.1 + i * 1.4, 0);
         group.add(m);
         pulsesRef.current.push(m);
       }
@@ -149,25 +152,22 @@ export const Unit03StraightWire: React.FC<UnitCommonProps> = ({
             : [1.1, 2.1];
 
       for (const r of ringRadii) {
-        // Thicker & brighter closer to wire and at higher current
         const relOpacity = Math.max(0.28, Math.min(0.9, (state.currentAmp * 0.25) / r));
         const tubeR = Math.max(0.015, Math.min(0.036, 0.028 * (state.currentAmp / 3) * (1.4 / r)));
 
         const ring = new THREE.Mesh(
           new THREE.TorusGeometry(r, tubeR, 10, 56),
           new THREE.MeshStandardMaterial({
-            color: PHYSICS_COLORS.fieldHex,
+            color: bHex,
             transparent: true,
             opacity: relOpacity,
-            emissive: PHYSICS_COLORS.fieldHex,
-            emissiveIntensity: 0.25,
+            emissive: bHex,
+            emissiveIntensity: 0.24,
           })
         );
         ring.rotation.x = Math.PI / 2;
         group.add(ring);
 
-        // 4 directional arrow cones along each circle matching exact right-hand rule:
-        // For +Y current: at (r*cos(phi), 0, -r*sin(phi)), tangent is (-sin(phi), 0, -cos(phi)) => CCW from +Y!
         for (let k = 0; k < 4; k++) {
           const phi = (k * Math.PI) / 2 + Math.PI / 4;
           const px = r * Math.cos(phi);
@@ -175,10 +175,10 @@ export const Unit03StraightWire: React.FC<UnitCommonProps> = ({
           const tx = -Math.sin(phi) * state.currentSign;
           const tz = -Math.cos(phi) * state.currentSign;
           const cone = new THREE.Mesh(
-            new THREE.ConeGeometry(0.075, 0.21, 12),
+            new THREE.ConeGeometry(0.075, 0.21, 14),
             new THREE.MeshStandardMaterial({
-              color: PHYSICS_COLORS.fieldHex,
-              emissive: PHYSICS_COLORS.fieldHex,
+              color: bHex,
+              emissive: bHex,
               emissiveIntensity: 0.3,
             })
           );

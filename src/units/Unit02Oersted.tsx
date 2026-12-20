@@ -12,6 +12,7 @@ import {
   createBattery3D,
   createCompass3D,
   createVectorArrow3D,
+  getArrowColorHex,
   makeTextSprite,
 } from '../three/primitives';
 import { clearGroup } from '../three/webgl';
@@ -176,28 +177,30 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
     swLbl.position.set(-1.3, 0.52, 2.4);
     group.add(swLbl);
 
-    // Current direction arrow + animated charge pulses along main wire
+    // Current direction arrow (cleanly detached above wire) + sleek flow pulses
     if (state.switchClosed) {
       const iDir = new THREE.Vector3(0, 0, state.currentDir === 'S_TO_N' ? -1 : 1);
+      const iHex = getArrowColorHex('I', theme);
       group.add(
         createVectorArrow3D(
-          new THREE.Vector3(0, 0.28, -iDir.z * 0.65),
+          new THREE.Vector3(0, 0.30, -iDir.z * 0.65),
           iDir,
           1.4,
-          PHYSICS_COLORS.currentHex,
-          { label: 'I 電流', labelColor: '#FBBF24', labelScale: 0.48 }
+          iHex,
+          { label: 'I 電流', labelColor: '#FBBF24' }
         )
       );
 
-      const pulseGeo = new THREE.SphereGeometry(0.085, 12, 12);
+      // Subtle small flow pulses (clearly distinct from the detached direction arrow)
+      const pulseGeo = new THREE.SphereGeometry(0.048, 10, 10);
       const pulseMat = new THREE.MeshStandardMaterial({
         color: 0xfef08a,
-        emissive: PHYSICS_COLORS.currentHex,
-        emissiveIntensity: 0.7,
+        emissive: iHex,
+        emissiveIntensity: 0.65,
       });
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < 4; i++) {
         const p = new THREE.Mesh(pulseGeo, pulseMat);
-        p.position.set(0, 0, -2.0 + i * 1.0);
+        p.position.set(0, 0, -1.8 + i * 1.2);
         group.add(p);
         pulsesRef.current.push(p);
       }
@@ -207,24 +210,23 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
     if (showField && state.switchClosed && !hideResult) {
       const radii = [0.65, 1.15];
       const sense = state.currentDir === 'S_TO_N' ? 1 : -1;
+      const bHex = getArrowColorHex('B', theme);
       for (const r of radii) {
         const ringGeo = new THREE.TorusGeometry(r, 0.02, 10, 48);
         const ringMat = new THREE.MeshStandardMaterial({
-          color: PHYSICS_COLORS.fieldHex,
+          color: bHex,
           transparent: true,
-          opacity: 0.68,
-          emissive: PHYSICS_COLORS.fieldHex,
-          emissiveIntensity: 0.25,
+          opacity: 0.72,
+          emissive: bHex,
+          emissiveIntensity: 0.24,
         });
         const ring = new THREE.Mesh(ringGeo, ringMat);
         ring.position.set(0, 0, 0.8);
         group.add(ring);
 
-        // Cones at top (+Y) and bottom (-Y) of the ring
-        // For S->N (-Z): top (+Y) tangent is +X (East); bottom (-Y) tangent is -X (West)!
         const topCone = new THREE.Mesh(
-          new THREE.ConeGeometry(0.075, 0.2, 12),
-          new THREE.MeshStandardMaterial({ color: PHYSICS_COLORS.fieldHex })
+          new THREE.ConeGeometry(0.075, 0.2, 14),
+          new THREE.MeshStandardMaterial({ color: bHex, emissive: bHex, emissiveIntensity: 0.3 })
         );
         topCone.position.set(0, r, 0.8);
         topCone.quaternion.setFromUnitVectors(
@@ -234,8 +236,8 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
         group.add(topCone);
 
         const botCone = new THREE.Mesh(
-          new THREE.ConeGeometry(0.075, 0.2, 12),
-          new THREE.MeshStandardMaterial({ color: PHYSICS_COLORS.fieldHex })
+          new THREE.ConeGeometry(0.075, 0.2, 14),
+          new THREE.MeshStandardMaterial({ color: bHex, emissive: bHex, emissiveIntensity: 0.3 })
         );
         botCone.position.set(0, -r, 0.8);
         botCone.quaternion.setFromUnitVectors(

@@ -13,6 +13,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Sun,
+  Tag,
   Type,
 } from 'lucide-react';
 import { FontSizeMode, PredictionState, ThemeMode } from '../types/app';
@@ -22,6 +23,8 @@ interface TeacherToolbarProps {
   onThemeChange: (t: ThemeMode) => void;
   fontSize: FontSizeMode;
   onCycleFontSize: () => void;
+  showLabels: boolean;
+  onToggleShowLabels: () => void;
   paused: boolean;
   onTogglePause: () => void;
   onResetUnit: () => void;
@@ -53,6 +56,8 @@ export const TeacherToolbar: React.FC<TeacherToolbarProps> = ({
   onThemeChange,
   fontSize,
   onCycleFontSize,
+  showLabels,
+  onToggleShowLabels,
   paused,
   onTogglePause,
   onResetUnit,
@@ -111,6 +116,17 @@ export const TeacherToolbar: React.FC<TeacherToolbarProps> = ({
               >
                 <RotateCcw size={15} />
                 <span>重設</span>
+              </button>
+
+              <button
+                type="button"
+                className={`em-icon-btn ${showLabels ? 'is-active' : ''}`}
+                onClick={onToggleShowLabels}
+                title={showLabels ? '隱藏浮動輔助標籤（保留模型、箭頭與必要符號）' : '顯示 3D 智慧避讓標籤'}
+                aria-pressed={showLabels}
+              >
+                <Tag size={15} />
+                <span>{showLabels ? '顯示標籤' : '隱藏標籤'}</span>
               </button>
 
               <button

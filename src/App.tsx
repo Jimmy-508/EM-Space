@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { UnitId, UNITS } from './physics/constants';
 import { FontSizeMode, PredictionState, ThemeMode } from './types/app';
+import { DisplaySettingsProvider } from './context/DisplayContext';
 import { TeacherToolbar } from './components/TeacherToolbar';
 import { ConceptDrawer } from './components/ConceptDrawer';
 import { Unit01MagnetField } from './units/Unit01MagnetField';
@@ -15,6 +16,17 @@ import { Unit09Quiz } from './units/Unit09Quiz';
 
 const STORAGE_THEME = 'em-space-theme';
 const STORAGE_FONT = 'em-space-font';
+const STORAGE_LABELS = 'em-space-show-labels';
+
+function readStoredLabels(): boolean {
+  try {
+    const v = localStorage.getItem(STORAGE_LABELS);
+    if (v === 'false') return false;
+  } catch {
+    // ignore storage errors
+  }
+  return true;
+}
 
 function readStoredTheme(): ThemeMode {
   try {
@@ -40,6 +52,7 @@ export const App: React.FC = () => {
   const [activeUnit, setActiveUnit] = useState<UnitId>('01');
   const [theme, setTheme] = useState<ThemeMode>(readStoredTheme);
   const [fontSize, setFontSize] = useState<FontSizeMode>(readStoredFont);
+  const [showLabels, setShowLabels] = useState<boolean>(readStoredLabels);
   const [paused, setPaused] = useState(false);
   const [resetSignal, setResetSignal] = useState(0);
   const [toolbarCollapsed, setToolbarCollapsed] = useState(true);
@@ -71,6 +84,14 @@ export const App: React.FC = () => {
       // ignore
     }
   }, [fontSize]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_LABELS, String(showLabels));
+    } catch {
+      // ignore
+    }
+  }, [showLabels]);
 
   // Listen for fullscreen changes
   useEffect(() => {
@@ -108,6 +129,7 @@ export const App: React.FC = () => {
   const commonProps = {
     theme,
     paused,
+    showLabels,
     resetSignal,
     prediction,
     onRevealPrediction: () => setPrediction((p) => ({ ...p, revealed: true })),
@@ -116,13 +138,16 @@ export const App: React.FC = () => {
   };
 
   return (
-    <div className="em-app">
-      <TeacherToolbar
-        theme={theme}
-        onThemeChange={setTheme}
-        fontSize={fontSize}
-        onCycleFontSize={cycleFontSize}
-        paused={paused}
+    <DisplaySettingsProvider showLabels={showLabels}>
+      <div className="em-app">
+        <TeacherToolbar
+          theme={theme}
+          onThemeChange={setTheme}
+          fontSize={fontSize}
+          onCycleFontSize={cycleFontSize}
+          showLabels={showLabels}
+          onToggleShowLabels={() => setShowLabels((v) => !v)}
+          paused={paused}
         onTogglePause={() => setPaused((p) => !p)}
         onResetUnit={() => setResetSignal((s) => s + 1)}
         prediction={prediction}
@@ -169,6 +194,7 @@ export const App: React.FC = () => {
 
       <ConceptDrawer unit={currentUnitMeta} />
     </div>
+    </DisplaySettingsProvider>
   );
 };
 export default App;

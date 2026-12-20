@@ -15,8 +15,10 @@ import {
   createBarMagnet3D,
   createClosedFieldLoop3D,
   createCompass3D,
+  getArrowColorHex,
   makeTextSprite,
 } from '../three/primitives';
+import { createKeepOutAnchor } from '../three/labelManager';
 import { clearGroup } from '../three/webgl';
 import { UnitCommonProps } from '../types/app';
 
@@ -122,9 +124,11 @@ export const Unit01MagnetField: React.FC<UnitCommonProps> = ({
     // Closed 3D magnetic field lines (external N->S, internal S->N)
     if (showFieldLines && !hideField) {
       const loops = generateBarMagnetFieldLines(magnetCfg, [0.58, 1.12, 1.78], 6);
+      const bHex = getArrowColorHex('B', theme);
       for (const loop of loops) {
         group.add(
           createClosedFieldLoop3D(loop.points, loop.exteriorArrowIdx, loop.interiorArrowIdx, {
+            colorHex: bHex,
             opacity: 0.72,
             showInteriorArrow: true,
           })
@@ -250,19 +254,29 @@ export const Unit01MagnetField: React.FC<UnitCommonProps> = ({
     fin2.rotation.z = -Math.PI / 4;
     group.add(fin1, fin2);
 
+    const tipKeep = createKeepOutAnchor(34, 1.8);
+    tipKeep.position.set(0, 0, 1.9);
+    const tailKeep = createKeepOutAnchor(34, 1.8);
+    tailKeep.position.set(0, 0, -1.75);
+    group.add(tipKeep, tailKeep);
+
     const tipLbl = makeTextSprite('⊙ 箭頭朝向你（射出紙面）', {
       color: '#FBBF24',
       borderColor: '#F59E0B',
-      scale: 0.48,
+      category: 'vector',
+      minOffsetPx: 32,
+      preferAngleRad: -Math.PI / 2,
     });
-    tipLbl.position.set(0, 0.95, 1.9);
+    tipLbl.position.set(0, 0.35, 1.95);
 
     const tailLbl = makeTextSprite('⊗ 箭尾朝向你（射入紙面）', {
       color: '#FB923C',
       borderColor: '#EA580C',
-      scale: 0.48,
+      category: 'vector',
+      minOffsetPx: 32,
+      preferAngleRad: Math.PI / 2,
     });
-    tailLbl.position.set(0, 0.95, -1.9);
+    tailLbl.position.set(0, -0.35, -1.85);
 
     const paperLbl = makeTextSprite('紙面', {
       color: '#CBD5E1',

@@ -10,7 +10,13 @@ import {
 import { PHYSICS_COLORS } from '../physics/constants';
 import { CameraPreset, ThreeViewport } from '../components/ThreeViewport';
 import { PredictionOverlay } from '../components/PredictionOverlay';
-import { createBattery3D, createVectorArrow3D, makeTextSprite } from '../three/primitives';
+import {
+  createBattery3D,
+  createVectorArrow3D,
+  getArrowColorHex,
+  makeTextSprite,
+} from '../three/primitives';
+import { createKeepOutAnchor } from '../three/labelManager';
 import { clearGroup } from '../three/webgl';
 import { UnitCommonProps } from '../types/app';
 
@@ -97,6 +103,9 @@ export const Unit07DCMotor: React.FC<UnitCommonProps> = ({
 
     const posA = new THREE.Vector3(frame.armAPos.x * COIL_R, frame.armAPos.y * COIL_R, 0);
     const posB = new THREE.Vector3(frame.armBPos.x * COIL_R, frame.armBPos.y * COIL_R, 0);
+    // Detach gold I arrows radially outward from copper arms so they never embed into the wire!
+    const posIOutA = new THREE.Vector3(frame.armAPos.x * (COIL_R + 0.24), frame.armAPos.y * (COIL_R + 0.24), 0);
+    const posIOutB = new THREE.Vector3(frame.armBPos.x * (COIL_R + 0.24), frame.armBPos.y * (COIL_R + 0.24), 0);
     const active = !frame.inCommutatorGap;
 
     if (arrowIARef.current && arrowIBRef.current) {
@@ -104,9 +113,9 @@ export const Unit07DCMotor: React.FC<UnitCommonProps> = ({
       arrowIARef.current.visible = visI;
       arrowIBRef.current.visible = visI;
       if (visI) {
-        arrowIARef.current.position.copy(posA);
+        arrowIARef.current.position.copy(posIOutA);
         arrowIARef.current.rotation.x = frame.armACurrent.z > 0 ? Math.PI / 2 : -Math.PI / 2;
-        arrowIBRef.current.position.copy(posB);
+        arrowIBRef.current.position.copy(posIOutB);
         arrowIBRef.current.rotation.x = frame.armBCurrent.z > 0 ? Math.PI / 2 : -Math.PI / 2;
       }
     }
@@ -182,7 +191,7 @@ export const Unit07DCMotor: React.FC<UnitCommonProps> = ({
         new THREE.Vector3(-1.1, 1.48, -0.45),
         new THREE.Vector3(1, 0, 0),
         2.2,
-        PHYSICS_COLORS.fieldHex,
+        getArrowColorHex('B', theme),
         { shaftRadius: 0.032 }
       )
     );
@@ -344,8 +353,19 @@ export const Unit07DCMotor: React.FC<UnitCommonProps> = ({
     rightBrush.position.set(commR + 0.18, 0, commZ);
     root.add(leftBrush, rightBrush);
 
-    const commLbl = makeTextSprite('半圓形集電環與電刷', { color: '#CBD5E1', scale: 0.36 });
-    commLbl.position.set(0, 0.82, commZ);
+    // Keep-out obstacles protecting split-ring commutator & brushes from smart labels
+    const commKeep = createKeepOutAnchor(44, 2.2);
+    commKeep.position.set(0, 0, commZ);
+    root.add(commKeep);
+
+    const commLbl = makeTextSprite('半圓形集電環與電刷', {
+      color: '#CBD5E1',
+      category: 'aux',
+      shortText: '換向器與電刷',
+      minOffsetPx: 44,
+      preferAngleRad: Math.PI / 4,
+    });
+    commLbl.position.set(0, 0.38, commZ);
     root.add(commLbl);
 
     // Commutator gap indicator ring (lights up briefly when crossing 90° / 270°)
@@ -401,11 +421,11 @@ export const Unit07DCMotor: React.FC<UnitCommonProps> = ({
     );
     root.add(leftExt, rightExt);
 
-    // 5. Dynamic I & F Arrows for Arm A and Arm B (updated every frame in syncRotorVisuals!)
-    const ia = buildUnitArrowMesh(PHYSICS_COLORS.currentHex, 1.0);
-    const ib = buildUnitArrowMesh(PHYSICS_COLORS.currentHex, 1.0);
-    const fa = buildUnitArrowMesh(PHYSICS_COLORS.forceHex, 1.15);
-    const fb = buildUnitArrowMesh(PHYSICS_COLORS.forceHex, 1.15);
+    // 5. Dynamic I & F Arrows for Arm A and Arm B (theme-aware unified colors!)
+    const ia = buildUnitArrowMesh(getArrowColorHex('I', theme), 0.96);
+    const ib = buildUnitArrowMesh(getArrowColorHex('I', theme), 0.96);
+    const fa = buildUnitArrowMesh(getArrowColorHex('F', theme), 1.15);
+    const fb = buildUnitArrowMesh(getArrowColorHex('F', theme), 1.15);
     root.add(ia, ib, fa, fb);
     arrowIARef.current = ia;
     arrowIBRef.current = ib;

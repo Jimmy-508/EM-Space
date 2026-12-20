@@ -12,7 +12,13 @@ import {
 import { PHYSICS_COLORS } from '../physics/constants';
 import { ThreeViewport } from '../components/ThreeViewport';
 import { PredictionOverlay } from '../components/PredictionOverlay';
-import { createBattery3D, makeTextSprite } from '../three/primitives';
+import {
+  createBattery3D,
+  createDetachedTangentArrow3D,
+  getArrowColorHex,
+  makeTextSprite,
+} from '../three/primitives';
+import { createKeepOutAnchor } from '../three/labelManager';
 import { clearGroup } from '../three/webgl';
 import { UnitCommonProps } from '../types/app';
 
@@ -109,6 +115,25 @@ export const Unit05Electromagnet: React.FC<UnitCommonProps> = ({
       })
     );
     group.add(coilMesh);
+    const coilKeep = createKeepOutAnchor(42, 1.4);
+    coilKeep.position.set(0, 0.55, 0);
+    group.add(coilKeep);
+
+    // Detached complete current arrows outside the front of the electromagnet coil (only when closed!)
+    if (cfg.switchClosed) {
+      const iHex = getArrowColorHex('I', theme);
+      const frontDir = cfg.batteryPolarity === 1 ? 1 : -1;
+      for (const xPos of [-0.95, 0, 0.95]) {
+        group.add(
+          createDetachedTangentArrow3D(
+            new THREE.Vector3(xPos, 0.55, rHelix),
+            new THREE.Vector3(0, frontDir, 0),
+            new THREE.Vector3(0, 0, 1),
+            { offsetDist: 0.22, length: 0.44, shaftRadius: 0.026, colorHex: iHex }
+          )
+        );
+      }
+    }
 
     // 3. Battery & leads above coil
     const bat = createBattery3D(cfg.batteryPolarity, 0.55);
@@ -153,14 +178,15 @@ export const Unit05Electromagnet: React.FC<UnitCommonProps> = ({
     // 5. Magnetic glow rings around poles proportional to relative strength
     if (cfg.switchClosed && !hideField && res.relativeStrength > 0) {
       const auraScale = 0.65 + (res.relativeStrength / 100) * 1.1;
+      const bHex = getArrowColorHex('B', theme);
       for (const side of [-1, 1]) {
         const ring = new THREE.Mesh(
           new THREE.TorusGeometry(0.45 * auraScale, 0.025, 10, 32),
           new THREE.MeshStandardMaterial({
-            color: PHYSICS_COLORS.fieldHex,
+            color: bHex,
             transparent: true,
             opacity: Math.min(0.85, 0.25 + res.relativeStrength / 120),
-            emissive: PHYSICS_COLORS.fieldHex,
+            emissive: bHex,
             emissiveIntensity: 0.35,
           })
         );
