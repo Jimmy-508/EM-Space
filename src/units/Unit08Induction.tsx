@@ -58,8 +58,9 @@ export const Unit08Induction: React.FC<UnitCommonProps> = ({
   // Auto-motion helper (null = free manual drag; 'in' / 'out' / 'osc' = constant-speed motion)
   const [autoMotion, setAutoMotion] = useState<'none' | 'in' | 'out' | 'osc'>('none');
 
-  // Live UI readouts updated smoothly from physics engine
+  // Live UI readouts updated smoothly from physics engine (shared by 2D & 3D)
   const [liveCurrent, setLiveCurrent] = useState(0);
+  const [liveFrontDir, setLiveFrontDir] = useState<'up' | 'down' | 'none'>('none');
   const [liveGalvoDeg, setLiveGalvoDeg] = useState(0);
   const [liveStatusZh, setLiveStatusZh] = useState('磁場無變化：拖曳磁鐵進出線圈觀察檢流計偏轉');
 
@@ -112,6 +113,7 @@ export const Unit08Induction: React.FC<UnitCommonProps> = ({
     setShowFieldLines(false);
     setShowInducedArrows(true);
     setLiveCurrent(0);
+    setLiveFrontDir('none');
     setLiveGalvoDeg(0);
     setLiveStatusZh('磁場無變化：拖曳磁鐵進出線圈觀察檢流計偏轉');
     setCamKey('iso');
@@ -231,12 +233,13 @@ export const Unit08Induction: React.FC<UnitCommonProps> = ({
     coilHit.name = 'drag-coil';
     coilGrp.add(coilHit);
 
-    // Dynamic Detached Complete Induced Current Arrows outside the front of the coil (zero beads!)
+    // Dynamic Detached Complete Induced Current Arrows outside the front of the coil & on left/right leads (zero beads!)
     const indArrows = new THREE.Group();
     const iHex = getArrowColorHex('I', theme);
     for (let k = -1; k <= 1; k++) {
       const arrowHolder = new THREE.Group();
       arrowHolder.position.set(k * 0.65, 0, coilR + 0.22);
+      arrowHolder.userData.invertWithFront = false;
       const detArrow = createDetachedTangentArrow3D(
         new THREE.Vector3(0, 0, 0),
         new THREE.Vector3(0, 1, 0),
@@ -246,6 +249,31 @@ export const Unit08Induction: React.FC<UnitCommonProps> = ({
       arrowHolder.add(detArrow);
       indArrows.add(arrowHolder);
     }
+    // Left vertical lead arrow (flows UP into coil when frontCurrentDir === 'up'; positioned cleanly below bench rail)
+    const leftLeadArrow = new THREE.Group();
+    leftLeadArrow.position.set(-coilLen / 2 - 0.24, -1.62, 0);
+    leftLeadArrow.userData.invertWithFront = false;
+    leftLeadArrow.add(
+      createDetachedTangentArrow3D(
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(0, 1, 0),
+        new THREE.Vector3(0, 0, 0),
+        { offsetDist: 0, length: 0.42, shaftRadius: 0.025, colorHex: iHex, registerKeepOut: false }
+      )
+    );
+    // Right vertical lead arrow (flows DOWN into galvanometer when frontCurrentDir === 'up')
+    const rightLeadArrow = new THREE.Group();
+    rightLeadArrow.position.set(coilLen / 2 + 0.24, -1.62, 0);
+    rightLeadArrow.userData.invertWithFront = true;
+    rightLeadArrow.add(
+      createDetachedTangentArrow3D(
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(0, 1, 0),
+        new THREE.Vector3(0, 0, 0),
+        { offsetDist: 0, length: 0.42, shaftRadius: 0.025, colorHex: iHex, registerKeepOut: false }
+      )
+    );
+    indArrows.add(leftLeadArrow, rightLeadArrow);
     indArrows.visible = false;
     coilGrp.add(indArrows);
     inducedArrowGroupRef.current = indArrows;
@@ -408,21 +436,32 @@ export const Unit08Induction: React.FC<UnitCommonProps> = ({
       coilAssemblyRef.current.position.x = labRef.current.coilX;
     }
 
-    // Smooth physical galvanometer needle damping (returns cleanly to 0 when magnet stops!)
-    const targetRad = hideResultRef.current ? 0 : -(reading.galvoAngleDeg * Math.PI) / 180;
-    smoothedGalvoRadRef.current +=
-      (targetRad - smoothedGalvoRadRef.current) * Math.min(1, dt * 11);
+    // Smooth physical galvanometer needle damping (returns cleanly to 0 when magnet stops or circuit opens!)
+    const targetRad =
+      hideResultRef.current || !labRef.current.switchClosed
+        ? 0
+        : -(reading.galvoAngleDeg * Math.PI) / 180;
+    if (!labRef.current.switchClosed) {
+      smoothedGalvoRadRef.current = 0;
+    } else {
+      smoothedGalvoRadRef.current +=
+        (targetRad - smoothedGalvoRadRef.current) * Math.min(1, dt * 11);
+    }
     if (galvoNeedleRef.current) {
       galvoNeedleRef.current.rotation.z = smoothedGalvoRadRef.current;
     }
 
     if (inducedArrowGroupRef.current) {
-      const active = showArrowsRef.current && Math.abs(reading.inducedCurrent) >= 2.0;
+      const active =
+        showArrowsRef.current &&
+        labRef.current.switchClosed &&
+        reading.frontCurrentDir !== 'none' &&
+        Math.abs(reading.inducedCurrent) >= 1.5;
       inducedArrowGroupRef.current.visible = active;
       if (active) {
-        const flip = reading.inducedCurrent > 0 ? 0 : Math.PI;
+        const baseFlip = reading.frontCurrentDir === 'up' ? 0 : Math.PI;
         inducedArrowGroupRef.current.children.forEach((c) => {
-          c.rotation.z = flip;
+          c.rotation.z = c.userData.invertWithFront ? baseFlip + Math.PI : baseFlip;
         });
       }
     }
@@ -431,6 +470,7 @@ export const Unit08Induction: React.FC<UnitCommonProps> = ({
     if (uiAccRef.current >= 0.05) {
       uiAccRef.current = 0;
       setLiveCurrent(Math.round(reading.inducedCurrent));
+      setLiveFrontDir(reading.frontCurrentDir);
       setLiveGalvoDeg(Math.round((-smoothedGalvoRadRef.current * 180) / Math.PI));
       setLiveStatusZh(reading.directionLabelZh);
       setLab((prev) =>
@@ -559,8 +599,12 @@ export const Unit08Induction: React.FC<UnitCommonProps> = ({
     });
     const cur = hideResult || !lab.switchClosed ? 0 : liveCurrent;
     const gDeg = hideResult || !lab.switchClosed ? 0 : liveGalvoDeg;
-    const hasCurrent = showInducedArrows && lab.switchClosed && !hideResult && Math.abs(cur) >= 2;
-    const frontUp = cur > 0;
+    const activeFrontDir: 'up' | 'down' | 'none' =
+      showInducedArrows && lab.switchClosed && !hideResult && Math.abs(cur) >= 1.5
+        ? liveFrontDir
+        : 'none';
+    const hasCurrent = activeFrontDir !== 'none';
+    const frontUp = activeFrontDir === 'up';
     const wireColor = lab.switchClosed ? PHYSICS_COLORS.copper : '#64748b';
     const arrowColor = theme === 'light' ? '#D97706' : PHYSICS_COLORS.current;
     const galvoTopY = 228;
@@ -635,7 +679,7 @@ export const Unit08Induction: React.FC<UnitCommonProps> = ({
             geo={coil2D}
             strokeColor={wireColor}
             arrowColor={arrowColor}
-            currentDir={hasCurrent ? (frontUp ? 'up' : 'down') : 'none'}
+            currentDir={activeFrontDir}
             strokeWidth={3.8}
             arrowOffsetY={-22}
           />

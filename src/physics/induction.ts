@@ -84,13 +84,22 @@ export function computeFluxSpatialDerivative(
 }
 
 export interface InductionReading {
-  /** Magnetic flux through coil (arbitrary teaching units) */
+  /** Magnetic flux through coil along +X (arbitrary teaching units) */
   flux: number;
   /** Rate of change of magnetic flux dΦ/dt */
   dFluxDt: number;
-  /** Signed relative induced current (-100 to +100 simulated scale; 0 when open circuit or zero flux change) */
+  /**
+   * Signed relative induced current (-100 to +100 simulated scale; 0 when open circuit or zero flux change).
+   * Sign convention matches the physical right-handed coil winding (front UP => B_ind along -X / Left end = N):
+   * - `> 0`: Front wire current UP (left lead UP -> front UP -> back DOWN -> right lead DOWN -> G deflects right '+')
+   * - `< 0`: Front wire current DOWN (right lead UP -> back UP -> front DOWN -> left lead DOWN -> G deflects left '−')
+   */
   inducedCurrent: number;
-  /** Galvanometer needle deflection angle in degrees (-55° to +55°) */
+  /** Authoritative front-of-coil induced current direction shared by 2D and 3D renderers */
+  frontCurrentDir: 'up' | 'down' | 'none';
+  /** Induced magnetic pole at the left end of the coil per Lenz's Law */
+  coilLeftPole: 'N' | 'S' | 'none';
+  /** Galvanometer needle deflection angle in degrees (-54° to +54°) */
   galvoAngleDeg: number;
   /** Qualitative direction text in Traditional Chinese */
   directionLabelZh: string;
@@ -98,7 +107,12 @@ export interface InductionReading {
 
 /**
  * Computes instantaneous induced current from relative velocity `vRel = vMagnet - vCoil`
- * using Faraday's law (I_ind ∝ -dΦ/dt = -(dΦ/dd) * v_rel) when the circuit is closed.
+ * using Faraday-Lenz's law when the circuit is closed:
+ * - Φ(d) is axial flux pointing RIGHT (+X).
+ * - Induced field opposes flux change: B_ind,x ∝ -dΦ/dt.
+ * - For our right-handed solenoid (left lead -> UP front -> DOWN back -> right lead),
+ *   front current UP produces B_ind along -X (Left end = N pole).
+ * - Therefore front-UP current is proportional to -B_ind,x ∝ +dΦ/dt.
  */
 export function computeInductionFromVelocity(
   state: InductionLabState,
@@ -127,6 +141,8 @@ export function computeInductionFromVelocity(
       flux,
       dFluxDt: state.switchClosed ? 0 : dFluxDt,
       inducedCurrent: 0,
+      frontCurrentDir: 'none',
+      coilLeftPole: 'none',
       galvoAngleDeg: 0,
       directionLabelZh: !state.switchClosed
         ? '電路斷開：無感應電流（歸零）'
@@ -134,22 +150,29 @@ export function computeInductionFromVelocity(
     };
   }
 
-  // Lenz's law sign: induced EMF opposes flux change => proportional to -dΦ/dt
-  const rawCurrent = -dFluxDt * 18.5;
+  // Lenz's law + right-hand coil chirality:
+  // Increasing +X flux (dΦ/dt > 0) => B_ind along -X (Left end = N) => front wire current UP (+inducedCurrent).
+  const rawCurrent = dFluxDt * 18.5;
   const inducedCurrent = Math.max(-100, Math.min(100, rawCurrent));
   const galvoAngleDeg = Math.max(-54, Math.min(54, (inducedCurrent / 100) * 54));
+  const frontCurrentDir: 'up' | 'down' | 'none' =
+    Math.abs(inducedCurrent) < 1.2 ? 'none' : inducedCurrent > 0 ? 'up' : 'down';
+  const coilLeftPole: 'N' | 'S' | 'none' =
+    frontCurrentDir === 'up' ? 'N' : frontCurrentDir === 'down' ? 'S' : 'none';
 
   const dirText =
-    Math.abs(inducedCurrent) < 1.2
+    frontCurrentDir === 'none'
       ? '磁場變化極微：指針接近零'
-      : inducedCurrent > 0
-        ? '檢流計向右偏轉（正向感應電流）'
-        : '檢流計向左偏轉（反向感應電流）';
+      : frontCurrentDir === 'up'
+        ? '檢流計向右偏轉（正面電流向上）'
+        : '檢流計向左偏轉（正面電流向下）';
 
   return {
     flux,
     dFluxDt,
     inducedCurrent,
+    frontCurrentDir,
+    coilLeftPole,
     galvoAngleDeg,
     directionLabelZh: dirText,
   };

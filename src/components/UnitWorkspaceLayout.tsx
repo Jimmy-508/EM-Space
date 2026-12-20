@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, SlidersHorizontal } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from 'lucide-react';
 
 interface UnitWorkspaceLayoutProps {
   /** Interactive 3D / 2D stage content (never unmounted when drawer toggles) */
@@ -14,12 +14,14 @@ interface UnitWorkspaceLayoutProps {
 
 /**
  * Unified collapsible interactive workspace for Units 01–08 (not used in Unit 09 Quiz).
- * - Default state: collapsed (`open = false`) so the interactive 3D/2D model centers cleanly
- *   and maximizes available learning space on desktop, tablet, and mobile.
- * - Desktop & landscape: expands/collapses on the RIGHT side.
- * - Mobile portrait: expands/collapses cleanly from the BOTTOM (J-EM style), leaving
+ * - Adopts J-EM's clean floating edge-tab design: single directional chevron + short label,
+ *   no redundant menu icon, rounded edge tab with soft shadow in the active theme palette.
+ * - Default state: collapsed (`open = false`) so the 2D/3D model centers cleanly in the
+ *   full available stage area on desktop, tablet, and mobile.
+ * - Desktop & landscape: floating vertical tab centered on the right edge of the stage.
+ * - Mobile portrait: floating horizontal tab centered cleanly beneath the stage, leaving
  *   the footer ConceptDrawer ("歸納" / "原理解說") completely independent underneath.
- * - Toggling open/closed preserves all experiment parameters, camera orientation, and animation state.
+ * - Toggling open/closed never resets experiment parameters, camera angle, or animation state.
  */
 export const UnitWorkspaceLayout: React.FC<UnitWorkspaceLayoutProps> = ({
   stage,
@@ -35,40 +37,44 @@ export const UnitWorkspaceLayout: React.FC<UnitWorkspaceLayoutProps> = ({
         controlsOpen ? 'is-controls-open' : 'is-controls-collapsed'
       }`}
     >
-      <div className={`em-stage ${stageClassName}`}>{stage}</div>
+      <div className={`em-stage ${stageClassName}`}>
+        {stage}
+
+        {/* Desktop & Landscape floating edge tab: vertically centered on the right edge of the stage */}
+        <button
+          type="button"
+          className="em-edge-tab em-edge-tab-landscape"
+          aria-expanded={controlsOpen}
+          aria-label={controlsOpen ? '收合操作選單' : '展開操作選單'}
+          onClick={() => setControlsOpen((v) => !v)}
+        >
+          <span className="em-edge-tab-label">{controlsOpen ? '收合選單' : '操作選單'}</span>
+          {controlsOpen ? (
+            <ChevronRight size={17} strokeWidth={2.5} className="em-edge-tab-chev" aria-hidden="true" />
+          ) : (
+            <ChevronLeft size={17} strokeWidth={2.5} className="em-edge-tab-chev" aria-hidden="true" />
+          )}
+        </button>
+      </div>
 
       <aside
         className={`em-controls-shell ${controlsOpen ? 'is-open' : 'is-collapsed'}`}
         aria-label={controlsAriaLabel}
       >
-        {/* Toggle handle: vertical right rail button on desktop/landscape, bottom bar handle on mobile portrait */}
+        {/* Mobile Portrait floating edge tab: horizontally centered below the interactive stage */}
         <button
           type="button"
-          className="em-controls-toggle"
+          className="em-edge-tab em-edge-tab-portrait"
           aria-expanded={controlsOpen}
           aria-label={controlsOpen ? '收合操作選單' : '展開操作選單'}
           onClick={() => setControlsOpen((v) => !v)}
         >
-          <span className="em-toggle-landscape-content">
-            {controlsOpen ? (
-              <>
-                <SlidersHorizontal size={14} />
-                <span>操作選單</span>
-                <ChevronRight size={15} className="em-toggle-chevron-end" />
-              </>
-            ) : (
-              <>
-                <ChevronLeft size={15} />
-                <SlidersHorizontal size={14} />
-                <span className="em-vertical-label">操作選單</span>
-              </>
-            )}
-          </span>
-          <span className="em-toggle-portrait-content">
-            <SlidersHorizontal size={14} />
-            <span>{controlsOpen ? '收合選單' : '操作選單'}</span>
-            {controlsOpen ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
-          </span>
+          <span className="em-edge-tab-label">{controlsOpen ? '收合選單' : '操作選單'}</span>
+          {controlsOpen ? (
+            <ChevronDown size={17} strokeWidth={2.5} className="em-edge-tab-chev" aria-hidden="true" />
+          ) : (
+            <ChevronUp size={17} strokeWidth={2.5} className="em-edge-tab-chev" aria-hidden="true" />
+          )}
         </button>
 
         {/* Controls content kept mounted & independently scrollable when open */}

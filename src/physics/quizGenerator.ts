@@ -619,13 +619,15 @@ export function generateQuestion(category: QuizCategory, seed: number): QuizQues
       const base = { ...DEFAULT_INDUCTION_LAB_STATE, magnetX: -1.4, magnetPolarity: 1 as const };
       const moveIn = computeInductionFromVelocity(base, 2.5, 0);
       const moveOut = computeInductionFromVelocity(base, -2.5, 0);
+      const inDirZh = moveIn.inducedCurrent > 0 ? '向右' : '向左';
+      const outDirZh = moveOut.inducedCurrent > 0 ? '向右' : '向左';
       const opposite = moveIn.inducedCurrent * moveOut.inducedCurrent < 0;
       const correct = opposite
-        ? '檢流計指針會朝相反方向（向右）偏轉'
-        : '檢流計指針維持同方向偏轉';
+        ? `檢流計指針會朝相反方向（${outDirZh}）偏轉`
+        : `檢流計指針維持同方向（${inDirZh}）偏轉`;
       const options = [
-        '檢流計指針會朝相反方向（向右）偏轉',
-        '檢流計指針維持同方向（向左）偏轉',
+        `檢流計指針會朝相反方向（${outDirZh}）偏轉`,
+        `檢流計指針維持同方向（${inDirZh}）偏轉`,
         '檢流計指針停在零刻度不動',
         '檢流計指針偏轉角度變為原來的十倍',
       ];
@@ -635,7 +637,7 @@ export function generateQuestion(category: QuizCategory, seed: number): QuizQues
         unitId: '08',
         unitLabel: '08 電磁感應',
         difficulty: '會考圖形',
-        prompt: `如圖，將棒形磁鐵的 N 極由左側快速靠近並插入接有檢流計的螺線管時，指針向左偏轉。若改將此磁鐵由線圈內向左抽出遠離線圈，檢流計指針將如何變化？`,
+        prompt: `如圖，將棒形磁鐵的 N 極由左側快速靠近並插入接有檢流計的螺線管時，指針${inDirZh}偏轉。若改將此磁鐵由線圈內向左抽出遠離線圈，檢流計指針將如何變化？`,
         diagram: {
           type: 'induction_lab',
           data: { polarity: 1, motion: 'out', galvoHint: '?' },
@@ -686,13 +688,15 @@ export function generateQuestion(category: QuizCategory, seed: number): QuizQues
       const r1 = computeInductionFromVelocity(base, 2.5, 0);
       const rSwapPole = computeInductionFromVelocity({ ...base, magnetPolarity: -1 }, 2.5, 0);
       const rSwapBoth = computeInductionFromVelocity({ ...base, magnetPolarity: -1 }, -2.5, 0);
+      const r1DirZh = r1.inducedCurrent > 0 ? '向右' : '向左';
+      const rSwapDirZh = rSwapPole.inducedCurrent > 0 ? '向右' : '向左';
       const variant = s % 2;
 
       if (variant === 0) {
         const flipped = r1.inducedCurrent * rSwapPole.inducedCurrent < 0;
-        const correct = flipped ? '指針偏轉方向相反（改向右偏轉）' : '指針偏轉方向不變';
+        const correct = flipped ? `指針偏轉方向相反（改${rSwapDirZh}偏轉）` : '指針偏轉方向不變';
         const options = [
-          '指針偏轉方向相反（改向右偏轉）',
+          `指針偏轉方向相反（改${rSwapDirZh}偏轉）`,
           '指針偏轉方向完全不變',
           '指針歸零不再偏轉',
           '磁鐵會自動彈出且無電流',
@@ -703,7 +707,7 @@ export function generateQuestion(category: QuizCategory, seed: number): QuizQues
           unitId: '08',
           unitLabel: '08 電磁感應',
           difficulty: '會考圖形',
-          prompt: `承電磁感應實驗：原本以 N 極朝右靠近線圈時，檢流計指針向左偏轉。若「交換磁鐵 N、S 極」，改以 S 極朝右用相同方式靠近線圈，檢流計將如何偏轉？`,
+          prompt: `承電磁感應實驗：原本以 N 極朝右靠近線圈時，檢流計指針${r1DirZh}偏轉。若「交換磁鐵 N、S 極」，改以 S 極朝右用相同方式靠近線圈，檢流計將如何偏轉？`,
           diagram: {
             type: 'induction_lab',
             data: { polarity: -1, motion: 'in', galvoHint: '?' },
@@ -715,10 +719,10 @@ export function generateQuestion(category: QuizCategory, seed: number): QuizQues
         };
       } else {
         const same = r1.inducedCurrent * rSwapBoth.inducedCurrent > 0;
-        const correct = same ? '指針偏轉方向與原本相同（仍向左偏轉）' : '指針偏轉方向相反';
+        const correct = same ? `指針偏轉方向與原本相同（仍${r1DirZh}偏轉）` : '指針偏轉方向相反';
         const options = [
-          '指針偏轉方向與原本相同（仍向左偏轉）',
-          '指針偏轉方向與原本相反（改向右偏轉）',
+          `指針偏轉方向與原本相同（仍${r1DirZh}偏轉）`,
+          `指針偏轉方向與原本相反（改${rSwapDirZh}偏轉）`,
           '兩種反轉互相抵銷，故檢流計歸零',
           '無法判斷偏轉方向',
         ];
@@ -728,7 +732,7 @@ export function generateQuestion(category: QuizCategory, seed: number): QuizQues
           unitId: '08',
           unitLabel: '08 電磁感應',
           difficulty: '會考圖形',
-          prompt: `原本以 N 極朝右靠近線圈時，檢流計向左偏轉。若「同時」交換為 S 極朝右並改為遠離線圈，檢流計偏轉方向與原本相比為何？`,
+          prompt: `原本以 N 極朝右靠近線圈時，檢流計${r1DirZh}偏轉。若「同時」交換為 S 極朝右並改為遠離線圈，檢流計偏轉方向與原本相比為何？`,
           diagram: {
             type: 'induction_lab',
             data: { polarity: -1, motion: 'out', galvoHint: '?' },

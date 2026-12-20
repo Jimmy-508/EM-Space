@@ -133,6 +133,11 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
     DEFAULT_OERSTED_STATE.currentDir,
     DEFAULT_OERSTED_STATE.placement
   );
+  const radToNormalizedDeg = (rad: number) =>
+    ((Math.round(THREE.MathUtils.radToDeg(rad)) % 360) + 360) % 360;
+  const initPresetDeg = radToNormalizedDeg(initPresetRoll);
+
+  const [handRollDeg, setHandRollDeg] = useState<number>(initPresetDeg);
 
   useEffect(() => {
     if (resetSignal === 0) return;
@@ -143,9 +148,12 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
       DEFAULT_OERSTED_STATE.currentDir,
       DEFAULT_OERSTED_STATE.placement
     );
+    const defaultDeg = radToNormalizedDeg(defaultRoll);
     handRollAngleRef.current = defaultRoll;
     targetHandRollRef.current = defaultRoll;
     isAutoRotatingHandRef.current = false;
+    lastSyncedRollDegRef.current = defaultDeg;
+    setHandRollDeg(defaultDeg);
     setCamKey('iso');
     setCamTrigger((t) => t + 1);
   }, [resetSignal]);
@@ -160,6 +168,7 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
   const handHitTargetsRef = useRef<THREE.Object3D[]>([]);
   const handRollAngleRef = useRef<number>(initPresetRoll);
   const targetHandRollRef = useRef<number>(initPresetRoll);
+  const lastSyncedRollDegRef = useRef<number>(initPresetDeg);
   const isAutoRotatingHandRef = useRef<boolean>(false);
   const prevShowRightHandRef = useRef<boolean>(false);
   const prevCurrentDirRef = useRef<OerstedState['currentDir']>(DEFAULT_OERSTED_STATE.currentDir);
@@ -171,6 +180,14 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
   pausedRef.current = paused;
   const endHandDragRef = useRef<(() => void) | null>(null);
 
+  const syncHandRollDegFromRad = (rad: number) => {
+    const deg = radToNormalizedDeg(rad);
+    if (deg !== lastSyncedRollDegRef.current) {
+      lastSyncedRollDegRef.current = deg;
+      setHandRollDeg(deg);
+    }
+  };
+
   // Stop any active hand drag immediately if power is cut or right hand is hidden
   useEffect(() => {
     if (!isHandDisplayed) {
@@ -178,6 +195,7 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
       if (isAutoRotatingHandRef.current) {
         handRollAngleRef.current = targetHandRollRef.current;
         isAutoRotatingHandRef.current = false;
+        syncHandRollDegFromRad(targetHandRollRef.current);
       }
     }
   }, [isHandDisplayed]);
@@ -195,6 +213,9 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
 
     if (!showRightHand) {
       isAutoRotatingHandRef.current = false;
+      handRollAngleRef.current = presetRoll;
+      targetHandRollRef.current = presetRoll;
+      syncHandRollDegFromRad(presetRoll);
       return;
     }
 
@@ -205,6 +226,7 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
       if (handPivotRef.current) {
         handPivotRef.current.rotation.z = presetRoll;
       }
+      syncHandRollDegFromRad(presetRoll);
     } else {
       targetHandRollRef.current = presetRoll;
       isAutoRotatingHandRef.current = true;
@@ -678,6 +700,7 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
                   prevPolarAngle = currAngle;
                   handRollAngleRef.current += dAngle;
                   handPivotRef.current.rotation.z = handRollAngleRef.current;
+                  syncHandRollDegFromRad(handRollAngleRef.current);
                 }
               } else {
                 const dx = e.clientX - prevClientX;
@@ -709,6 +732,7 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
                   const projPx = (dx * sx + dy * sy) / sLen;
                   handRollAngleRef.current += projPx * 0.014;
                   handPivotRef.current.rotation.z = handRollAngleRef.current;
+                  syncHandRollDegFromRad(handRollAngleRef.current);
                 }
               }
             };
@@ -764,6 +788,7 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
                     handRollAngleRef.current += diff * Math.min(1, dt * 11);
                   }
                   handPivotRef.current.rotation.z = handRollAngleRef.current;
+                  syncHandRollDegFromRad(handRollAngleRef.current);
                 }
                 // Animate current charge pulses along wire
                 if (pulseActiveRef.current) {
@@ -922,6 +947,33 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
               右手握拳模型
             </button>
           </div>
+
+          <div className="em-ctrl-label" style={{ marginTop: 6 }}>
+            <span>手勢繞導線轉角</span>
+            <span className="em-ctrl-val">{handRollDeg}°</span>
+          </div>
+          <input
+            type="range"
+            className="em-range"
+            aria-label="手勢繞導線轉角"
+            min={0}
+            max={360}
+            step={1}
+            disabled={!isHandDisplayed}
+            value={handRollDeg}
+            onChange={(e) => {
+              const deg = Number(e.target.value);
+              const rad = THREE.MathUtils.degToRad(deg);
+              lastSyncedRollDegRef.current = deg;
+              setHandRollDeg(deg);
+              isAutoRotatingHandRef.current = false;
+              handRollAngleRef.current = rad;
+              targetHandRollRef.current = rad;
+              if (handPivotRef.current) {
+                handPivotRef.current.rotation.z = rad;
+              }
+            }}
+          />
         </div>
 
         <div className="em-readout-row">

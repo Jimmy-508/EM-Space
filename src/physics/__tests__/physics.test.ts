@@ -381,30 +381,64 @@ describe('EM-Space Physics Engine Acceptance Verification', () => {
   it('08 Electromagnetic Induction: flux-rate induced current, static=0, reversal, relative motion, open circuit, comparisons, and AC generator', () => {
     const baseState = { ...DEFAULT_INDUCTION_LAB_STATE, magnetX: -1.4, coilX: 0 };
 
-    // 1. Approaching coil (+v) vs pulling away (-v) produce opposite induced currents
-    const approach = computeInductionFromVelocity(baseState, 2.5, 0);
-    const retreat = computeInductionFromVelocity(baseState, -2.5, 0);
-    expect(Math.abs(approach.inducedCurrent)).toBeGreaterThan(10);
-    expect(approach.inducedCurrent * retreat.inducedCurrent).toBeLessThan(0);
-    expect(approach.inducedCurrent).toBeCloseTo(-retreat.inducedCurrent, 5);
+    // 1. Lenz's Law 4 fundamental cases (magnet on LEFT of coil, d = -1.4 < 0, before center)
+    //    - N approaching (+1, v > 0) => coil left = N, front wire current = UP (+inducedCurrent)
+    //    - N retreating  (+1, v < 0) => coil left = S, front wire current = DOWN (-inducedCurrent)
+    //    - S approaching (-1, v > 0) => coil left = S, front wire current = DOWN (-inducedCurrent)
+    //    - S retreating  (-1, v < 0) => coil left = N, front wire current = UP (+inducedCurrent)
+    const nApproach = computeInductionFromVelocity({ ...baseState, magnetPolarity: 1 }, 2.5, 0);
+    const nRetreat = computeInductionFromVelocity({ ...baseState, magnetPolarity: 1 }, -2.5, 0);
+    const sApproach = computeInductionFromVelocity({ ...baseState, magnetPolarity: -1 }, 2.5, 0);
+    const sRetreat = computeInductionFromVelocity({ ...baseState, magnetPolarity: -1 }, -2.5, 0);
+
+    expect(nApproach.inducedCurrent).toBeGreaterThan(10);
+    expect(nApproach.coilLeftPole).toBe('N');
+    expect(nApproach.frontCurrentDir).toBe('up');
+
+    expect(nRetreat.inducedCurrent).toBeLessThan(-10);
+    expect(nRetreat.coilLeftPole).toBe('S');
+    expect(nRetreat.frontCurrentDir).toBe('down');
+    expect(nApproach.inducedCurrent).toBeCloseTo(-nRetreat.inducedCurrent, 5);
+
+    expect(sApproach.inducedCurrent).toBeLessThan(-10);
+    expect(sApproach.coilLeftPole).toBe('S');
+    expect(sApproach.frontCurrentDir).toBe('down');
+    expect(sApproach.inducedCurrent).toBeCloseTo(-nApproach.inducedCurrent, 5);
+
+    expect(sRetreat.inducedCurrent).toBeGreaterThan(10);
+    expect(sRetreat.coilLeftPole).toBe('N');
+    expect(sRetreat.frontCurrentDir).toBe('up');
+    expect(sRetreat.inducedCurrent).toBeCloseTo(nApproach.inducedCurrent, 5);
+
+    // 1b. Crossing coil center (d < 0 -> d = 0 -> d > 0) with constant rightward motion reverses strictly by dΦ/dt
+    const atCenterMoving = computeInductionFromVelocity({ ...baseState, magnetX: 0, magnetPolarity: 1 }, 2.5, 0);
+    const rightExiting = computeInductionFromVelocity({ ...baseState, magnetX: 1.4, magnetPolarity: 1 }, 2.5, 0);
+    expect(atCenterMoving.inducedCurrent).toBe(0);
+    expect(atCenterMoving.frontCurrentDir).toBe('none');
+    expect(rightExiting.inducedCurrent).toBeLessThan(-10);
+    expect(rightExiting.frontCurrentDir).toBe('down');
+    expect(rightExiting.coilLeftPole).toBe('S');
 
     // 2. Stationary magnet (inside or outside coil) produces strictly zero induced current
     const stillOut = computeInductionFromVelocity(baseState, 0, 0);
     const stillIn = computeInductionFromVelocity({ ...baseState, magnetX: 0 }, 0, 0);
     expect(stillOut.inducedCurrent).toBe(0);
+    expect(stillOut.frontCurrentDir).toBe('none');
+    expect(stillOut.galvoAngleDeg).toBe(0);
     expect(stillIn.inducedCurrent).toBe(0);
+    expect(stillIn.frontCurrentDir).toBe('none');
 
-    // 3. Swapping N/S poles flips induced current direction for same motion
-    const swappedPole = computeInductionFromVelocity({ ...baseState, magnetPolarity: -1 }, 2.5, 0);
-    expect(swappedPole.inducedCurrent).toBeCloseTo(-approach.inducedCurrent, 5);
-
-    // 4. Relative motion equivalence: moving coil left at -2.5 matches moving magnet right at +2.5
+    // 3. Relative motion equivalence: moving coil left at -2.5 matches moving magnet right at +2.5
     const coilMoves = computeInductionFromVelocity(baseState, 0, -2.5);
-    expect(coilMoves.inducedCurrent).toBeCloseTo(approach.inducedCurrent, 5);
+    expect(coilMoves.inducedCurrent).toBeCloseTo(nApproach.inducedCurrent, 5);
+    expect(coilMoves.frontCurrentDir).toBe('up');
+    expect(coilMoves.coilLeftPole).toBe('N');
 
-    // 5. Open circuit => zero induced current even while moving
+    // 4. Open circuit => zero induced current even while moving
     const openCircuit = computeInductionFromVelocity({ ...baseState, switchClosed: false }, 3.5, 0);
     expect(openCircuit.inducedCurrent).toBe(0);
+    expect(openCircuit.frontCurrentDir).toBe('none');
+    expect(openCircuit.galvoAngleDeg).toBe(0);
 
     // 6. Finite drag step produces live response proportional to speed
     const slowStep = computeInductionFromStep({ magnetX: -1.5, coilX: 0 }, { ...baseState, magnetX: -1.4 }, 0.1);
