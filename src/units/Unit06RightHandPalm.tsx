@@ -12,6 +12,7 @@ import { CARDINAL_LABELS_ZH, CARDINAL_SHORT_ZH, CardinalDir } from '../physics/v
 import { PHYSICS_COLORS } from '../physics/constants';
 import { CameraPreset, ThreeViewport } from '../components/ThreeViewport';
 import { PredictionOverlay } from '../components/PredictionOverlay';
+import { StageQuickToggles } from '../components/StageQuickToggles';
 import { UnitWorkspaceLayout } from '../components/UnitWorkspaceLayout';
 import {
   createVectorArrow3D,
@@ -714,6 +715,16 @@ export const Unit06RightHandPalm: React.FC<UnitCommonProps> = ({
                       : `斜交夾角 ${Math.round(result.angleIBDeg)}°：磁力減弱為最大值的 ${Math.round(result.sinTheta * 100)}%（以箭頭呈現）`}
             </span>
           </div>
+        )}
+
+        {subMode === 'lab' && (
+          <StageQuickToggles
+            handActive={showRightHand}
+            onToggleHand={() => setShowRightHand((v) => !v)}
+            handLabel="3D 右手開掌"
+            powerActive={state.switchClosed}
+            onTogglePower={() => setState((s) => ({ ...s, switchClosed: !s.switchClosed }))}
+          />
         )}
 
         {subMode === 'lab' && (

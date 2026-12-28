@@ -14,6 +14,7 @@ import {
 import { PHYSICS_COLORS } from '../physics/constants';
 import { CameraPreset, ThreeViewport } from '../components/ThreeViewport';
 import { PredictionOverlay } from '../components/PredictionOverlay';
+import { StageQuickToggles } from '../components/StageQuickToggles';
 import { UnitWorkspaceLayout } from '../components/UnitWorkspaceLayout';
 import {
   buildContinuousCoil2DPaths,
@@ -696,6 +697,14 @@ export const Unit04Solenoid: React.FC<UnitCommonProps> = ({
                 : '電路已斷開'}
           </span>
         </div>
+
+        <StageQuickToggles
+          handActive={showRightHand}
+          onToggleHand={() => setShowRightHand((v) => !v)}
+          handLabel="右手握拳模型"
+          powerActive={state.switchClosed}
+          onTogglePower={() => setState((s) => ({ ...s, switchClosed: !s.switchClosed }))}
+        />
 
         <PredictionOverlay
           prediction={prediction}

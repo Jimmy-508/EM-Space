@@ -10,6 +10,7 @@ import {
 import { PHYSICS_COLORS } from '../physics/constants';
 import { CameraPreset, ThreeViewport } from '../components/ThreeViewport';
 import { PredictionOverlay } from '../components/PredictionOverlay';
+import { StageQuickToggles } from '../components/StageQuickToggles';
 import { UnitWorkspaceLayout } from '../components/UnitWorkspaceLayout';
 import {
   createBattery3D,
@@ -578,6 +579,16 @@ export const Unit07DCMotor: React.FC<UnitCommonProps> = ({
               : `${liveFrame.rotationDirZh} ｜ ${liveFrame.phaseLabelZh}`}
           </span>
         </div>
+
+        <StageQuickToggles
+          powerActive={running}
+          powerLabel="馬達啟動開關"
+          onTogglePower={() => {
+            const nextRunning = !motorRef.current.running;
+            motorRef.current = { ...motorRef.current, running: nextRunning };
+            setRunning(nextRunning);
+          }}
+        />
 
         <PredictionOverlay
           prediction={prediction}

@@ -13,6 +13,7 @@ import { DEFAULT_BAR_MAGNET, generateBarMagnetFieldLines } from '../physics/barM
 import { PHYSICS_COLORS } from '../physics/constants';
 import { CameraPreset, ThreeViewport } from '../components/ThreeViewport';
 import { PredictionOverlay } from '../components/PredictionOverlay';
+import { StageQuickToggles } from '../components/StageQuickToggles';
 import { InductionGeneratorPanel } from '../components/InductionGeneratorPanel';
 import { UnitWorkspaceLayout } from '../components/UnitWorkspaceLayout';
 import {
@@ -1111,6 +1112,12 @@ export const Unit08Induction: React.FC<UnitCommonProps> = ({
                     {hideResult ? '檢流計偏轉已隱藏（請先預測）' : liveStatusZh}
                   </span>
                 </div>
+
+                <StageQuickToggles
+                  powerActive={lab.switchClosed}
+                  powerLabel="電路開關"
+                  onTogglePower={() => setLab((s) => ({ ...s, switchClosed: !s.switchClosed }))}
+                />
               </>
             ) : (
               <div className="em-compare-grid">
