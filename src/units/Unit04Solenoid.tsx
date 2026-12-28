@@ -62,7 +62,7 @@ export const Unit04Solenoid: React.FC<UnitCommonProps> = ({
   const [showPoles, setShowPoles] = useState(true);
   const [showRightHand, setShowRightHand] = useState(false);
   const [handReady, setHandReady] = useState(() => isRightHandLoaded('coil'));
-  const [traceCurrent, setTraceCurrent] = useState(false);
+  const [traceCurrent, setTraceCurrent] = useState(true);
   const [compassAngleDeg, setCompassAngleDeg] = useState(35);
   const [camKey, setCamKey] = useState<string>('iso');
   const [camTrigger, setCamTrigger] = useState(0);
@@ -86,7 +86,7 @@ export const Unit04Solenoid: React.FC<UnitCommonProps> = ({
     setShowFieldLines(false);
     setShowPoles(true);
     setShowRightHand(false);
-    setTraceCurrent(false);
+    setTraceCurrent(true);
     setCompassAngleDeg(35);
     setCamKey('iso');
     setCamTrigger((t) => t + 1);

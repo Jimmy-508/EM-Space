@@ -36,14 +36,14 @@ export const Unit05Electromagnet: React.FC<UnitCommonProps> = ({
   const [mode, setMode] = useState<'single' | 'compare'>('single');
   const [cfg, setCfg] = useState<ElectromagnetConfig>(DEFAULT_ELECTROMAGNET_CONFIG);
   const [presetId, setPresetId] = useState<ComparisonPresetId>('current');
-  const [traceCurrent, setTraceCurrent] = useState(false);
+  const [traceCurrent, setTraceCurrent] = useState(true);
 
   useEffect(() => {
     if (resetSignal === 0) return;
     setMode('single');
     setCfg(DEFAULT_ELECTROMAGNET_CONFIG);
     setPresetId('current');
-    setTraceCurrent(false);
+    setTraceCurrent(true);
   }, [resetSignal]);
 
   const hidePoles = prediction.enabled && !prediction.revealed && prediction.hidePoles;
@@ -180,7 +180,7 @@ export const Unit05Electromagnet: React.FC<UnitCommonProps> = ({
         new THREE.Vector3(0.55, 2.25, 0),
       ];
       const forward = [...leftLeadPts, ...pts, ...rightLeadPts];
-      const tracer = new CurrentTracer(getArrowColorHex('I', theme), 0.12);
+      const tracer = new CurrentTracer(getArrowColorHex('I', theme), 0.14);
       tracer.setPath(cfg.batteryPolarity === 1 ? forward : [...forward].reverse(), 0.08);
       group.add(tracer.mesh);
       tracerRef.current = tracer;

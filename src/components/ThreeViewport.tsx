@@ -468,7 +468,7 @@ export const ThreeViewport: React.FC<ThreeViewportProps> = ({
 
     const animate = (now: number) => {
       rafId = requestAnimationFrame(animate);
-      const rawDt = Math.min(0.05, (now - lastTime) / 1000);
+      const rawDt = Math.max(0, Math.min(0.05, (now - lastTime) / 1000));
       lastTime = now;
 
       if (targetAnimRef.current) {

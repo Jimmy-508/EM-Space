@@ -31,7 +31,9 @@ export class CurrentTracer {
   /** Advance along the curve; hides the orb whenever tracing is not active. */
   tick(dtSec: number, enabled: boolean, speed = 0.22) {
     if (enabled && this.curve) {
-      this.progress = (this.progress + dtSec * speed) % 1;
+      // Wrap into [0, 1): a negative dt step must never push progress below 0
+      // (CatmullRomCurve3.getPoint throws for negative t).
+      this.progress = (((this.progress + dtSec * speed) % 1) + 1) % 1;
       this.mesh.position.copy(this.curve.getPoint(this.progress));
       this.mesh.visible = true;
     } else {

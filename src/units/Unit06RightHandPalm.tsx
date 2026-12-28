@@ -26,6 +26,7 @@ import {
   orientRightHandOpenPalm,
   preloadRightHandGLB,
 } from '../three/rightHand';
+import { CurrentTracer } from '../three/currentTracer';
 import { clearGroup } from '../three/webgl';
 import { UnitCommonProps } from '../types/app';
 
@@ -54,6 +55,7 @@ export const Unit06RightHandPalm: React.FC<UnitCommonProps> = ({
   const [state, setState] = useState<PalmRuleState>(DEFAULT_PALM_RULE_STATE);
   const [showArrows, setShowArrows] = useState(true);
   const [showRightHand, setShowRightHand] = useState(true);
+  const [traceCurrent, setTraceCurrent] = useState(true);
   const [handReady, setHandReady] = useState(() => isRightHandLoaded('palm'));
   const [camKey, setCamKey] = useState<string>('iso');
   const [camTrigger, setCamTrigger] = useState(0);
@@ -84,6 +86,7 @@ export const Unit06RightHandPalm: React.FC<UnitCommonProps> = ({
     setState(DEFAULT_PALM_RULE_STATE);
     setShowArrows(true);
     setShowRightHand(true);
+    setTraceCurrent(true);
     setCamKey('iso');
     setCamTrigger((t) => t + 1);
   }, [resetSignal]);
@@ -96,6 +99,10 @@ export const Unit06RightHandPalm: React.FC<UnitCommonProps> = ({
 
   const groupRef = useRef<THREE.Group | null>(null);
   const wireMovableRef = useRef<THREE.Group | null>(null);
+  const tracerRef = useRef<CurrentTracer | null>(null);
+  const traceEnabledRef = useRef<boolean>(false);
+  traceEnabledRef.current =
+    subMode === 'lab' && viewDim === '3d' && traceCurrent && state.switchClosed;
   const targetOffsetRef = useRef<THREE.Vector3>(new THREE.Vector3());
   const currentOffsetRef = useRef<THREE.Vector3>(new THREE.Vector3());
 
@@ -139,6 +146,7 @@ export const Unit06RightHandPalm: React.FC<UnitCommonProps> = ({
   const rebuildScene = (group: THREE.Group) => {
     clearGroup(group);
     wireMovableRef.current = null;
+    tracerRef.current = null;
 
     // Optional "手勢特寫" mode: displays ONLY the GLB 3D Right-Hand Open Palm + I/B/F arrows cleanly at center
     if (viewDim === 'handFocus') {
@@ -315,6 +323,19 @@ export const Unit06RightHandPalm: React.FC<UnitCommonProps> = ({
     );
     rodMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), rodDir);
     wireGrp.add(rodMesh);
+
+    // Current-path tracer along the conductor rod itself (this unit draws no
+    // external battery loop). rodDir is the +I direction and already flips
+    // with currentSign, so the orb's travel reverses with the current.
+    {
+      const tracer = new CurrentTracer(getArrowColorHex('I', theme), 0.14);
+      tracer.setPath(
+        [rodDir.clone().multiplyScalar(-1.5), rodDir.clone().multiplyScalar(1.5)],
+        0
+      );
+      wireGrp.add(tracer.mesh);
+      tracerRef.current = tracer;
+    }
 
     if (showArrows && state.switchClosed) {
       // Offset Gold Current arrow cleanly beside the conductor rod (never embedded inside the rod!)
@@ -682,6 +703,7 @@ export const Unit06RightHandPalm: React.FC<UnitCommonProps> = ({
                 rebuildScene(grp);
                 return {
                   onFrame: (dt) => {
+                    tracerRef.current?.tick(dt, traceEnabledRef.current);
                     if (wireMovableRef.current) {
                       currentOffsetRef.current.lerp(targetOffsetRef.current, Math.min(1, dt * 6));
                       wireMovableRef.current.position.copy(currentOffsetRef.current);
@@ -690,6 +712,7 @@ export const Unit06RightHandPalm: React.FC<UnitCommonProps> = ({
                   onCleanup: () => {
                     groupRef.current = null;
                     wireMovableRef.current = null;
+                    tracerRef.current = null;
                   },
                 };
               }}
@@ -817,6 +840,16 @@ export const Unit06RightHandPalm: React.FC<UnitCommonProps> = ({
                 </button>
                 <button type="button" className="em-btn" onClick={toggleMagnetAxis}>
                   上下／左右磁場
+                </button>
+              </div>
+              <div className="em-btn-row">
+                <button
+                  type="button"
+                  disabled={viewDim !== '3d'}
+                  className={`em-btn ${traceCurrent ? 'is-on' : ''}`}
+                  onClick={() => setTraceCurrent((v) => !v)}
+                >
+                  {traceCurrent ? '停止追蹤電流' : '追蹤電流路徑（+ → −）'}
                 </button>
               </div>
             </div>

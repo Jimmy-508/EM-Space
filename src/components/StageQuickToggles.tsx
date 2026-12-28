@@ -13,9 +13,10 @@ interface StageQuickTogglesProps {
 }
 
 /**
- * Floating circular icon buttons stacked at the bottom-right of the 3D stage:
- * hand model on top, power below. Both bind to the exact same state/setter as
- * the side-panel controls, so the two UIs always stay in sync.
+ * Floating circular icon buttons in a horizontal row at the bottom-right of
+ * the 3D stage: hand model on the left, power on the right. Both bind to the
+ * exact same state/setter as the side-panel controls, so the two UIs always
+ * stay in sync.
  */
 export const StageQuickToggles: React.FC<StageQuickTogglesProps> = ({
   handActive,
@@ -37,7 +38,7 @@ export const StageQuickToggles: React.FC<StageQuickTogglesProps> = ({
           title={handLabel}
           onClick={onToggleHand}
         >
-          <Hand size={22} strokeWidth={2} aria-hidden="true" />
+          <Hand size={18} strokeWidth={2} aria-hidden="true" />
         </button>
       )}
       {onTogglePower && (
@@ -49,7 +50,7 @@ export const StageQuickToggles: React.FC<StageQuickTogglesProps> = ({
           title={powerLabel}
           onClick={onTogglePower}
         >
-          <Power size={22} strokeWidth={2} aria-hidden="true" />
+          <Power size={18} strokeWidth={2} aria-hidden="true" />
         </button>
       )}
     </div>

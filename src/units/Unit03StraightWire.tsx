@@ -48,7 +48,7 @@ export const Unit03StraightWire: React.FC<UnitCommonProps> = ({
   const [obsMode, setObsMode] = useState<'compass' | 'filings'>('compass');
   const [showFieldLines, setShowFieldLines] = useState(true);
   const [showRightHand, setShowRightHand] = useState(true);
-  const [traceCurrent, setTraceCurrent] = useState(false);
+  const [traceCurrent, setTraceCurrent] = useState(true);
   const [handReady, setHandReady] = useState(() => isRightHandLoaded('wire'));
   const [camKey, setCamKey] = useState<string>('iso');
   const [camTrigger, setCamTrigger] = useState(0);
@@ -72,7 +72,7 @@ export const Unit03StraightWire: React.FC<UnitCommonProps> = ({
     setObsMode('compass');
     setShowFieldLines(true);
     setShowRightHand(true);
-    setTraceCurrent(false);
+    setTraceCurrent(true);
     setCamKey('iso');
     setCamTrigger((t) => t + 1);
   }, [resetSignal]);
@@ -126,7 +126,7 @@ export const Unit03StraightWire: React.FC<UnitCommonProps> = ({
     // no external battery loop is drawn). Direction follows the current sign:
     // sign +1 flows upward, sign -1 flows downward.
     {
-      const tracer = new CurrentTracer(getArrowColorHex('I', theme), 0.12);
+      const tracer = new CurrentTracer(getArrowColorHex('I', theme), 0.14);
       const y0 = state.currentSign === 1 ? -3.1 : 3.1;
       tracer.setPath(
         [new THREE.Vector3(0, y0, 0), new THREE.Vector3(0, -y0, 0)],

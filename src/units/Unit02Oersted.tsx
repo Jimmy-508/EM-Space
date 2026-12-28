@@ -111,7 +111,7 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
   const [state, setState] = useState<OerstedState>(DEFAULT_OERSTED_STATE);
   const [showField, setShowField] = useState(true);
   const [showRightHand, setShowRightHand] = useState(false);
-  const [traceCurrent, setTraceCurrent] = useState(false);
+  const [traceCurrent, setTraceCurrent] = useState(true);
   const [handReady, setHandReady] = useState<boolean>(() => isRightHandLoaded('wire'));
   const [camKey, setCamKey] = useState<string>('iso');
   const [camTrigger, setCamTrigger] = useState(0);
@@ -147,7 +147,7 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
     setState(DEFAULT_OERSTED_STATE);
     setShowField(true);
     setShowRightHand(false);
-    setTraceCurrent(false);
+    setTraceCurrent(true);
     const defaultRoll = getOerstedPresetRollRad(
       DEFAULT_OERSTED_STATE.currentDir,
       DEFAULT_OERSTED_STATE.placement
@@ -334,7 +334,7 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
       const minusZ = state.currentDir === 'S_TO_N' ? -0.8 : 0.3;
       const entryZ = state.currentDir === 'S_TO_N' ? OERSTED_SOUTH_Z : OERSTED_NORTH_Z;
       const exitZ = state.currentDir === 'S_TO_N' ? OERSTED_NORTH_Z : OERSTED_SOUTH_Z;
-      const tracer = new CurrentTracer(getArrowColorHex('I', theme), 0.11);
+      const tracer = new CurrentTracer(getArrowColorHex('I', theme), 0.14);
       tracer.setPath(
         [
           new THREE.Vector3(-2.6, -1.35, plusZ),
