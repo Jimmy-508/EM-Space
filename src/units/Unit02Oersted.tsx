@@ -8,6 +8,8 @@ import {
 import { PHYSICS_COLORS } from '../physics/constants';
 import { CameraPreset, ThreeViewport } from '../components/ThreeViewport';
 import { PredictionOverlay } from '../components/PredictionOverlay';
+import { StageQuickToggles } from '../components/StageQuickToggles';
+import { CurrentTracer } from '../three/currentTracer';
 import { UnitWorkspaceLayout } from '../components/UnitWorkspaceLayout';
 import {
   createBattery3D,
@@ -109,6 +111,7 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
   const [state, setState] = useState<OerstedState>(DEFAULT_OERSTED_STATE);
   const [showField, setShowField] = useState(true);
   const [showRightHand, setShowRightHand] = useState(false);
+  const [traceCurrent, setTraceCurrent] = useState(false);
   const [handReady, setHandReady] = useState<boolean>(() => isRightHandLoaded('wire'));
   const [camKey, setCamKey] = useState<string>('iso');
   const [camTrigger, setCamTrigger] = useState(0);
@@ -144,6 +147,7 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
     setState(DEFAULT_OERSTED_STATE);
     setShowField(true);
     setShowRightHand(false);
+    setTraceCurrent(false);
     const defaultRoll = getOerstedPresetRollRad(
       DEFAULT_OERSTED_STATE.currentDir,
       DEFAULT_OERSTED_STATE.placement
@@ -235,6 +239,9 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
   const targetNeedleYawRef = useRef<number>(Math.PI / 2);
   const currentNeedleYawRef = useRef<number>(Math.PI / 2);
   const pulsesRef = useRef<THREE.Mesh[]>([]);
+  const tracerRef = useRef<CurrentTracer | null>(null);
+  const traceEnabledRef = useRef<boolean>(false);
+  traceEnabledRef.current = traceCurrent && state.switchClosed;
   const pulseDirRef = useRef<number>(-1);
   const pulseActiveRef = useRef<boolean>(false);
 
@@ -250,6 +257,7 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
   const rebuildScene = (group: THREE.Group) => {
     clearGroup(group);
     pulsesRef.current = [];
+    tracerRef.current = null;
     needleRef.current = null;
     handPivotRef.current = null;
     handHitTargetsRef.current = [];
@@ -317,6 +325,32 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
       new THREE.MeshStandardMaterial({ color: 0xb45309, metalness: 0.4, roughness: 0.45 })
     );
     group.add(loopMesh);
+
+    // Current-path tracer: battery '+' terminal -> west rail -> main wire -> back to '-'.
+    // Battery sits at (-2.6, -1.35, -0.25); '+' nub tip is at z = -0.25 + 0.55 (S_TO_N)
+    // or z = -0.25 - 0.55 (N_TO_S); flow order flips with the current direction.
+    {
+      const plusZ = state.currentDir === 'S_TO_N' ? 0.3 : -0.8;
+      const minusZ = state.currentDir === 'S_TO_N' ? -0.8 : 0.3;
+      const entryZ = state.currentDir === 'S_TO_N' ? OERSTED_SOUTH_Z : OERSTED_NORTH_Z;
+      const exitZ = state.currentDir === 'S_TO_N' ? OERSTED_NORTH_Z : OERSTED_SOUTH_Z;
+      const tracer = new CurrentTracer(getArrowColorHex('I', theme), 0.11);
+      tracer.setPath(
+        [
+          new THREE.Vector3(-2.6, -1.35, plusZ),
+          new THREE.Vector3(-2.6, -1.35, entryZ),
+          new THREE.Vector3(-2.6, 0, entryZ),
+          new THREE.Vector3(0, 0, entryZ),
+          new THREE.Vector3(0, 0, exitZ),
+          new THREE.Vector3(-2.6, 0, exitZ),
+          new THREE.Vector3(-2.6, -1.35, exitZ),
+          new THREE.Vector3(-2.6, -1.35, minusZ),
+        ],
+        0.05
+      );
+      group.add(tracer.mesh);
+      tracerRef.current = tracer;
+    }
 
     // Battery on West rail (-2.6, -1.35, -0.25) rotated along Z
     // S_TO_N => '+' on South (+Z), '−' on North (-Z); N_TO_S => '+' on North (-Z), '−' on South (+Z)
@@ -790,6 +824,7 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
                   handPivotRef.current.rotation.z = handRollAngleRef.current;
                   syncHandRollDegFromRad(handRollAngleRef.current);
                 }
+                tracerRef.current?.tick(dt, traceEnabledRef.current);
                 // Animate current charge pulses along wire
                 if (pulseActiveRef.current) {
                   const speed = 1.6 * pulseDirRef.current;
@@ -827,6 +862,14 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
           )}
         </div>
 
+        <StageQuickToggles
+          handActive={showRightHand}
+          onToggleHand={() => setShowRightHand((v) => !v)}
+          handLabel="右手握拳模型"
+          powerActive={state.switchClosed}
+          onTogglePower={() => setState((s) => ({ ...s, switchClosed: !s.switchClosed }))}
+        />
+
         <PredictionOverlay
           prediction={prediction}
           label="磁針偏轉與磁場"
@@ -845,6 +888,15 @@ export const Unit02Oersted: React.FC<UnitCommonProps> = ({
               onClick={() => setState((s) => ({ ...s, switchClosed: !s.switchClosed }))}
             >
               {state.switchClosed ? '切斷電路（斷電）' : '接通電路（通電）'}
+            </button>
+          </div>
+          <div className="em-btn-row">
+            <button
+              type="button"
+              className={`em-btn ${traceCurrent ? 'is-on' : ''}`}
+              onClick={() => setTraceCurrent((v) => !v)}
+            >
+              {traceCurrent ? '停止追蹤電流' : '追蹤電流路徑（+ → −）'}
             </button>
           </div>
         </div>

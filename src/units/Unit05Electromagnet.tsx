@@ -12,6 +12,8 @@ import {
 import { PHYSICS_COLORS } from '../physics/constants';
 import { ThreeViewport } from '../components/ThreeViewport';
 import { PredictionOverlay } from '../components/PredictionOverlay';
+import { StageQuickToggles } from '../components/StageQuickToggles';
+import { CurrentTracer } from '../three/currentTracer';
 import { UnitWorkspaceLayout } from '../components/UnitWorkspaceLayout';
 import {
   createBattery3D,
@@ -34,12 +36,14 @@ export const Unit05Electromagnet: React.FC<UnitCommonProps> = ({
   const [mode, setMode] = useState<'single' | 'compare'>('single');
   const [cfg, setCfg] = useState<ElectromagnetConfig>(DEFAULT_ELECTROMAGNET_CONFIG);
   const [presetId, setPresetId] = useState<ComparisonPresetId>('current');
+  const [traceCurrent, setTraceCurrent] = useState(false);
 
   useEffect(() => {
     if (resetSignal === 0) return;
     setMode('single');
     setCfg(DEFAULT_ELECTROMAGNET_CONFIG);
     setPresetId('current');
+    setTraceCurrent(false);
   }, [resetSignal]);
 
   const hidePoles = prediction.enabled && !prediction.revealed && prediction.hidePoles;
@@ -52,9 +56,13 @@ export const Unit05Electromagnet: React.FC<UnitCommonProps> = ({
   );
 
   const groupRef = useRef<THREE.Group | null>(null);
+  const tracerRef = useRef<CurrentTracer | null>(null);
+  const traceEnabledRef = useRef<boolean>(false);
+  traceEnabledRef.current = traceCurrent && cfg.switchClosed;
 
   const rebuildScene = (group: THREE.Group) => {
     clearGroup(group);
+    tracerRef.current = null;
 
     // 1. Cylindrical core (if inserted)
     const coilLen = 3.0;
@@ -156,6 +164,27 @@ export const Unit05Electromagnet: React.FC<UnitCommonProps> = ({
       new THREE.Mesh(new THREE.TubeGeometry(leftLeadCurve, 24, 0.032, 8, false), leadMat),
       new THREE.Mesh(new THREE.TubeGeometry(rightLeadCurve, 24, 0.032, 8, false), leadMat)
     );
+
+    // Current-path tracer: battery '+' -> lead -> coil helix -> lead -> battery '-'.
+    // Battery '+' is at x = -0.55 for polarity +1 and x = +0.55 for polarity -1;
+    // reversing polarity reverses the whole flow order.
+    {
+      const leftLeadPts = [
+        new THREE.Vector3(-0.55, 2.25, 0),
+        new THREE.Vector3(-coilLen / 2, 2.25, 0),
+        new THREE.Vector3(-coilLen / 2, 0.55 - rHelix, 0),
+      ];
+      const rightLeadPts = [
+        new THREE.Vector3(coilLen / 2, 0.55 - rHelix, 0),
+        new THREE.Vector3(coilLen / 2, 2.25, 0),
+        new THREE.Vector3(0.55, 2.25, 0),
+      ];
+      const forward = [...leftLeadPts, ...pts, ...rightLeadPts];
+      const tracer = new CurrentTracer(getArrowColorHex('I', theme), 0.12);
+      tracer.setPath(cfg.batteryPolarity === 1 ? forward : [...forward].reverse(), 0.08);
+      group.add(tracer.mesh);
+      tracerRef.current = tracer;
+    }
 
     // 4. N / S Pole labels
     if (cfg.switchClosed && !hidePoles && res.nPoleEnd !== 'none') {
@@ -358,8 +387,12 @@ export const Unit05Electromagnet: React.FC<UnitCommonProps> = ({
                 groupRef.current = grp;
                 rebuildScene(grp);
                 return {
+                  onFrame: (dt) => {
+                    tracerRef.current?.tick(dt, traceEnabledRef.current);
+                  },
                   onCleanup: () => {
                     groupRef.current = null;
+                    tracerRef.current = null;
                   },
                 };
               }}
@@ -372,6 +405,11 @@ export const Unit05Electromagnet: React.FC<UnitCommonProps> = ({
                   : `模擬吸附：${res.simulatedPaperclips} 個迴紋針（教學模擬結果，非實測數值）`}
               </span>
             </div>
+
+            <StageQuickToggles
+              powerActive={cfg.switchClosed}
+              onTogglePower={() => setCfg((c) => ({ ...c, switchClosed: !c.switchClosed }))}
+            />
           </>
         ) : (
           <div className="em-compare-grid">
@@ -432,6 +470,15 @@ export const Unit05Electromagnet: React.FC<UnitCommonProps> = ({
                   }
                 >
                   反轉電流
+                </button>
+              </div>
+              <div className="em-btn-row">
+                <button
+                  type="button"
+                  className={`em-btn ${traceCurrent ? 'is-on' : ''}`}
+                  onClick={() => setTraceCurrent((v) => !v)}
+                >
+                  {traceCurrent ? '停止追蹤電流' : '追蹤電流路徑（+ → −）'}
                 </button>
               </div>
             </div>

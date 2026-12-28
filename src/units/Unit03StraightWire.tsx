@@ -9,6 +9,8 @@ import {
 import { PHYSICS_COLORS } from '../physics/constants';
 import { CameraPreset, ThreeViewport } from '../components/ThreeViewport';
 import { PredictionOverlay } from '../components/PredictionOverlay';
+import { StageQuickToggles } from '../components/StageQuickToggles';
+import { CurrentTracer } from '../three/currentTracer';
 import { UnitWorkspaceLayout } from '../components/UnitWorkspaceLayout';
 import {
   createCompass3D,
@@ -46,6 +48,7 @@ export const Unit03StraightWire: React.FC<UnitCommonProps> = ({
   const [obsMode, setObsMode] = useState<'compass' | 'filings'>('compass');
   const [showFieldLines, setShowFieldLines] = useState(true);
   const [showRightHand, setShowRightHand] = useState(true);
+  const [traceCurrent, setTraceCurrent] = useState(false);
   const [handReady, setHandReady] = useState(() => isRightHandLoaded('wire'));
   const [camKey, setCamKey] = useState<string>('iso');
   const [camTrigger, setCamTrigger] = useState(0);
@@ -69,6 +72,7 @@ export const Unit03StraightWire: React.FC<UnitCommonProps> = ({
     setObsMode('compass');
     setShowFieldLines(true);
     setShowRightHand(true);
+    setTraceCurrent(false);
     setCamKey('iso');
     setCamTrigger((t) => t + 1);
   }, [resetSignal]);
@@ -78,6 +82,9 @@ export const Unit03StraightWire: React.FC<UnitCommonProps> = ({
   const summary2D = useMemo(() => computeStraightWire2D(state), [state]);
 
   const groupRef = useRef<THREE.Group | null>(null);
+  const tracerRef = useRef<CurrentTracer | null>(null);
+  const traceEnabledRef = useRef<boolean>(false);
+  traceEnabledRef.current = viewDim === '3d' && traceCurrent && state.switchClosed;
   const pulsesRef = useRef<THREE.Mesh[]>([]);
   const pulseDirRef = useRef<number>(1);
   const pulseActiveRef = useRef<boolean>(true);
@@ -90,6 +97,7 @@ export const Unit03StraightWire: React.FC<UnitCommonProps> = ({
   const rebuildScene = (group: THREE.Group) => {
     clearGroup(group);
     pulsesRef.current = [];
+    tracerRef.current = null;
 
     // Translucent horizontal cardboard plane (y = 0)
     const boardGeo = new THREE.BoxGeometry(6.8, 0.06, 6.8);
@@ -113,6 +121,20 @@ export const Unit03StraightWire: React.FC<UnitCommonProps> = ({
     });
     const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 6.2, 20), wireMat);
     group.add(wire);
+
+    // Current-path tracer along the straight wire itself (this unit's only conductor;
+    // no external battery loop is drawn). Direction follows the current sign:
+    // sign +1 flows upward, sign -1 flows downward.
+    {
+      const tracer = new CurrentTracer(getArrowColorHex('I', theme), 0.12);
+      const y0 = state.currentSign === 1 ? -3.1 : 3.1;
+      tracer.setPath(
+        [new THREE.Vector3(0, y0, 0), new THREE.Vector3(0, -y0, 0)],
+        0
+      );
+      group.add(tracer.mesh);
+      tracerRef.current = tracer;
+    }
 
     // Detached current direction arrow + subtle flow pulses (never bulky beads!)
     const iHex = getArrowColorHex('I', theme);
@@ -549,6 +571,7 @@ export const Unit03StraightWire: React.FC<UnitCommonProps> = ({
               rebuildScene(grp);
               return {
                 onFrame: (dt) => {
+                  tracerRef.current?.tick(dt, traceEnabledRef.current);
                   if (pulseActiveRef.current) {
                     const speed = 1.8 * pulseDirRef.current;
                     for (const m of pulsesRef.current) {
@@ -561,6 +584,7 @@ export const Unit03StraightWire: React.FC<UnitCommonProps> = ({
                 onCleanup: () => {
                   groupRef.current = null;
                   pulsesRef.current = [];
+                  tracerRef.current = null;
                 },
               };
             }}
@@ -576,6 +600,14 @@ export const Unit03StraightWire: React.FC<UnitCommonProps> = ({
               : `2D 判讀：電流 ${summary2D.symbol} → 磁場${summary2D.fieldSenseZh}`}
           </span>
         </div>
+
+        <StageQuickToggles
+          handActive={showRightHand}
+          onToggleHand={() => setShowRightHand((v) => !v)}
+          handLabel="右手握拳模型"
+          powerActive={state.switchClosed}
+          onTogglePower={() => setState((s) => ({ ...s, switchClosed: !s.switchClosed }))}
+        />
 
         <PredictionOverlay
           prediction={prediction}
@@ -625,6 +657,16 @@ export const Unit03StraightWire: React.FC<UnitCommonProps> = ({
               }
             >
               反轉電流 {state.currentSign === 1 ? '↑' : '↓'}
+            </button>
+          </div>
+          <div className="em-btn-row">
+            <button
+              type="button"
+              disabled={viewDim === '2d'}
+              className={`em-btn ${traceCurrent ? 'is-on' : ''}`}
+              onClick={() => setTraceCurrent((v) => !v)}
+            >
+              {traceCurrent ? '停止追蹤電流' : '追蹤電流路徑（+ → −）'}
             </button>
           </div>
 
