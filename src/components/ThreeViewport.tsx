@@ -130,7 +130,25 @@ export const ThreeViewport: React.FC<ThreeViewportProps> = ({
       alpha: false,
       powerPreference: 'high-performance',
     });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    // Adaptive pixel ratio: start at min(dpr, 2); if fps stays below 45 for ~2s,
+    // step down 2 -> 1.6 -> 1.3 -> 1.0 (downgrade only, >=2s between steps, never up).
+    const startPixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    const prSteps = [1.6, 1.3, 1.0].filter((v) => v < startPixelRatio - 0.01);
+    let prStepIdx = 0;
+    let fpsWindowStart = performance.now();
+    let fpsWindowFrames = 0;
+    const applyPixelRatio = (pr: number) => {
+      renderer.setPixelRatio(pr);
+      renderer.setSize(
+        Math.max(100, container.clientWidth),
+        Math.max(100, container.clientHeight),
+        false
+      );
+      (window as unknown as { __emPixelRatio?: number }).__emPixelRatio = pr;
+      renderer.domElement.dataset.pixelRatio = String(pr);
+    };
+    (window as unknown as { __emPixelRatio?: number }).__emPixelRatio = startPixelRatio;
+    renderer.setPixelRatio(startPixelRatio);
     renderer.setSize(width, height);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.08;
@@ -473,6 +491,19 @@ export const ThreeViewport: React.FC<ThreeViewportProps> = ({
 
       controls.update();
       renderer.render(scene, camera);
+
+      // Adaptive pixel-ratio monitor: evaluate average fps over each ~2s window.
+      fpsWindowFrames += 1;
+      const windowElapsed = now - fpsWindowStart;
+      if (windowElapsed >= 2000) {
+        const avgFps = (fpsWindowFrames * 1000) / windowElapsed;
+        if (avgFps < 45 && prStepIdx < prSteps.length) {
+          applyPixelRatio(prSteps[prStepIdx]);
+          prStepIdx += 1;
+        }
+        fpsWindowStart = now;
+        fpsWindowFrames = 0;
+      }
 
       labelController?.update(scene, camera, prevWidth, prevHeight, rawDt, {
         showLabels: showLabelsRef.current,
