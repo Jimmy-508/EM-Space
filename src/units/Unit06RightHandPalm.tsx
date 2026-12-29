@@ -585,11 +585,6 @@ export const Unit06RightHandPalm: React.FC<UnitCommonProps> = ({
               </text>
             ))}
 
-          {(!state.switchClosed || result.forceMagnitude === 0) && !hideForce && (
-            <text x={cx} y={298} textAnchor="middle" fill="var(--text-secondary)" fontWeight={700} fontSize={14}>
-              {!state.switchClosed ? '未通電：無磁力（F = 0）' : '電流與磁場平行（同向或反向）：磁力為零（F = 0）'}
-            </text>
-          )}
         </svg>
       </div>
     );
