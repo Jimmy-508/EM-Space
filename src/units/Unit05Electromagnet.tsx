@@ -149,14 +149,21 @@ export const Unit05Electromagnet: React.FC<UnitCommonProps> = ({
     bat.position.set(0, 2.25, 0);
     group.add(bat);
 
+    // Battery terminal reach (halfLen 0.55): '+' nub spans 0.3975..0.5375 from
+    // centre, '-' body face at 0.39875. Lead tips embed into the nub / body so
+    // the wires visibly plug in ('+' is left for polarity +1, right for -1;
+    // both leads previously stopped at ±0.55, floating short of both ends).
+    const leftBatX = cfg.batteryPolarity === 1 ? -0.5 : -0.38;
+    const rightBatX = cfg.batteryPolarity === 1 ? 0.38 : 0.5;
+
     const leadMat = new THREE.MeshStandardMaterial({ color: 0xb45309, metalness: 0.4, roughness: 0.4 });
     const leftLeadCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-0.55, 2.25, 0),
+      new THREE.Vector3(leftBatX, 2.25, 0),
       new THREE.Vector3(-coilLen / 2, 2.25, 0),
       new THREE.Vector3(-coilLen / 2, 0.55 - rHelix, 0),
     ]);
     const rightLeadCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0.55, 2.25, 0),
+      new THREE.Vector3(rightBatX, 2.25, 0),
       new THREE.Vector3(coilLen / 2, 2.25, 0),
       new THREE.Vector3(coilLen / 2, 0.55 - rHelix, 0),
     ]);
@@ -166,18 +173,19 @@ export const Unit05Electromagnet: React.FC<UnitCommonProps> = ({
     );
 
     // Current-path tracer: battery '+' -> lead -> coil helix -> lead -> battery '-'.
-    // Battery '+' is at x = -0.55 for polarity +1 and x = +0.55 for polarity -1;
+    // Battery '+' nub tip is at x = -0.5375 for polarity +1 and x = +0.5375 for
+    // polarity -1 (path endpoints embed into the terminals, matching the leads);
     // reversing polarity reverses the whole flow order.
     {
       const leftLeadPts = [
-        new THREE.Vector3(-0.55, 2.25, 0),
+        new THREE.Vector3(leftBatX, 2.25, 0),
         new THREE.Vector3(-coilLen / 2, 2.25, 0),
         new THREE.Vector3(-coilLen / 2, 0.55 - rHelix, 0),
       ];
       const rightLeadPts = [
         new THREE.Vector3(coilLen / 2, 0.55 - rHelix, 0),
         new THREE.Vector3(coilLen / 2, 2.25, 0),
-        new THREE.Vector3(0.55, 2.25, 0),
+        new THREE.Vector3(rightBatX, 2.25, 0),
       ];
       const forward = [...leftLeadPts, ...pts, ...rightLeadPts];
       const tracer = new CurrentTracer(getArrowColorHex('I', theme), 0.14);

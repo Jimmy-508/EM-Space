@@ -127,12 +127,17 @@ export function generateFullCoilCircuitPath(state: SolenoidState): Vec3[] {
   const rightX = coilLen / 2;
   const bottomY = -radius;
   const railY = -2.15;
-  const batGap = 0.55;
+  // Battery (createBattery3D, halfLen 0.55) physical reach from its centre:
+  // the '+' nub spans 0.3975..0.5375 and the '-' body face sits at 0.39875.
+  // Lead tips are embedded into the nub / body so the wire visibly plugs in
+  // (both leads previously stopped at ±0.55, floating short of both ends).
+  const batPlus = 0.5;
+  const batMinus = 0.38;
 
   if (state.batteryPolarity === 1) {
-    // Battery '+' on Left (-batGap), '-' on Right (+batGap)
+    // Battery '+' on Left (-batPlus), '-' on Right (+batMinus)
     const leadIn: Vec3[] = [
-      { x: -batGap, y: railY, z: 0 },
+      { x: -batPlus, y: railY, z: 0 },
       { x: leftX - 0.35, y: railY, z: 0 },
       { x: leftX - 0.35, y: bottomY - 0.25, z: 0 },
       { x: leftX, y: bottomY, z: 0 },
@@ -141,13 +146,13 @@ export function generateFullCoilCircuitPath(state: SolenoidState): Vec3[] {
       { x: rightX, y: bottomY, z: 0 },
       { x: rightX + 0.35, y: bottomY - 0.25, z: 0 },
       { x: rightX + 0.35, y: railY, z: 0 },
-      { x: batGap, y: railY, z: 0 },
+      { x: batMinus, y: railY, z: 0 },
     ];
     return [...leadIn, ...helix, ...leadOut];
   } else {
-    // Battery '+' on Right (+batGap), '-' on Left (-batGap)
+    // Battery '+' on Right (+batPlus), '-' on Left (-batMinus)
     const leadIn: Vec3[] = [
-      { x: batGap, y: railY, z: 0 },
+      { x: batPlus, y: railY, z: 0 },
       { x: rightX + 0.35, y: railY, z: 0 },
       { x: rightX + 0.35, y: bottomY - 0.25, z: 0 },
       { x: rightX, y: bottomY, z: 0 },
@@ -156,7 +161,7 @@ export function generateFullCoilCircuitPath(state: SolenoidState): Vec3[] {
       { x: leftX, y: bottomY, z: 0 },
       { x: leftX - 0.35, y: bottomY - 0.25, z: 0 },
       { x: leftX - 0.35, y: railY, z: 0 },
-      { x: -batGap, y: railY, z: 0 },
+      { x: -batMinus, y: railY, z: 0 },
     ];
     return [...leadIn, ...helix, ...leadOut];
   }

@@ -390,11 +390,18 @@ export const Unit07DCMotor: React.FC<UnitCommonProps> = ({
     bat.position.set(0, batY, commZ);
     root.add(bat);
 
+    // Battery terminal reach (halfLen 0.55): '+' nub spans 0.3975..0.5375 from
+    // centre, '-' body face at 0.39875. Wire tips embed into the nub / body so
+    // they visibly plug in ('+' is left for polarity +1, right for -1; both
+    // wires previously stopped at ±0.55, floating short of both ends).
+    const leftBatX = batteryPolarity === 1 ? -0.5 : -0.38;
+    const rightBatX = batteryPolarity === 1 ? 0.38 : 0.5;
+
     const extWireMat = new THREE.MeshStandardMaterial({ color: 0xb45309, metalness: 0.45, roughness: 0.4 });
     const leftExt = new THREE.Mesh(
       new THREE.TubeGeometry(
         new THREE.CatmullRomCurve3([
-          new THREE.Vector3(-0.55, batY, commZ),
+          new THREE.Vector3(leftBatX, batY, commZ),
           new THREE.Vector3(-(commR + 0.55), batY, commZ),
           new THREE.Vector3(-(commR + 0.55), 0, commZ),
           new THREE.Vector3(-(commR + 0.3), 0, commZ),
@@ -409,7 +416,7 @@ export const Unit07DCMotor: React.FC<UnitCommonProps> = ({
     const rightExt = new THREE.Mesh(
       new THREE.TubeGeometry(
         new THREE.CatmullRomCurve3([
-          new THREE.Vector3(0.55, batY, commZ),
+          new THREE.Vector3(rightBatX, batY, commZ),
           new THREE.Vector3(commR + 0.55, batY, commZ),
           new THREE.Vector3(commR + 0.55, 0, commZ),
           new THREE.Vector3(commR + 0.3, 0, commZ),
